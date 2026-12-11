@@ -93,23 +93,59 @@ void main() {
     expect(find.text('Azra At'), findsOneWidget);
   });
 
-  testWidgets('Edit Profile shows the Profile saved dialog', (tester) async {
+  testWidgets('Edit Profile saves a new skill and My Profile updates', (
+    tester,
+  ) async {
     useTallScreen(tester);
-    await pumpWithProfiles(tester, const ProfileScreen(), signedInAsAzra());
+    final service = signedInAsAzra();
+    await pumpWithProfiles(tester, const ProfileScreen(), service);
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Profile'));
     await tester.pumpAndSettle();
     expect(find.text('Edit Profile'), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField).last, 'Figma');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    // Confirmation dialog after the valid form
+    // Saved to users/{uid}, then the confirmation dialog
+    expect(service.updateCount, 1);
+    expect(service.profileOf('azra')?.skills, contains('Figma'));
     expect(find.text('Profile saved'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
+
+    // Back on My Profile, updated from the Firestore stream, with a SnackBar
     expect(find.text('Log Out'), findsOneWidget);
+    expect(find.text('Figma'), findsOneWidget);
+    expect(find.widgetWithText(SnackBar, 'Profile saved'), findsOneWidget);
+  });
+
+  testWidgets('Edit Profile stays open and shows a SnackBar if saving fails', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra();
+    await pumpWithProfiles(tester, const ProfileScreen(), service);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Profile'));
+    await tester.pumpAndSettle();
+
+    service.errorToThrow = FirebaseException(
+      plugin: 'cloud_firestore',
+      code: 'permission-denied',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile saved'), findsNothing);
+    expect(find.textContaining('Couldn\'t save your profile'), findsOneWidget);
+    expect(find.text('Edit Profile'), findsOneWidget);
   });
 
   testWidgets('Edit Profile shows inline errors and no dialog when invalid', (
