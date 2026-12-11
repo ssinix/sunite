@@ -29,8 +29,7 @@ class VerifyEmailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 30),
               FilledButton(
-                // No backend yet: go to the main page and clear login/sign-up/verify from the back stack
-                onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false),
+                onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.black87,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
