@@ -8,6 +8,7 @@ import 'package:sunite/main.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/user_service.dart';
@@ -112,9 +113,21 @@ Future<FakeAuthService> pumpApp(
   FakeUserService? users,
 }) async {
   final service = FakeAuthService(signedInUser: signedInUser);
+  final userService = users ?? FakeUserService();
+  if (signedInUser != null) {
+    userService.profiles.putIfAbsent(signedInUser.uid, () => signedInUser);
+  }
   await tester.pumpWidget(
-    ChangeNotifierProvider(
-      create: (_) => AuthProvider(service, users ?? FakeUserService()),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(service, userService),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
+          create: (_) => ProfileProvider(userService),
+          update: (_, auth, profiles) => profiles!..setUser(auth.user),
+        ),
+      ],
       child: const SUniteApp(),
     ),
   );

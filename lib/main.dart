@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/firebase_options.dart';
 import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/auth_gate.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/user_service.dart';
@@ -23,6 +24,11 @@ Future<void> main() async {
       providers: [
         ChangeNotifierProvider(
           create: (_) => AuthProvider(AuthService(), UserService()),
+        ),
+        // Follows the signed-in user from AuthProvider
+        ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
+          create: (_) => ProfileProvider(UserService()),
+          update: (_, auth, profiles) => profiles!..setUser(auth.user),
         ),
       ],
       child: const SUniteApp(),
