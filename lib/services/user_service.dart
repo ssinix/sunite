@@ -1,13 +1,19 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:sunite/models/app_user.dart';
+import 'package:sunite/models/user_profile.dart';
 
-// users/{uid} documents in Firestore
+// users/{uid} documents in Firestore.
+// Screens don't use this class directly: AuthProvider creates the
+// document on sign up, and ProfileProvider reads and updates it.
 class UserService {
   UserService({FirebaseFirestore? firestore}) : _firestore = firestore;
 
   final FirebaseFirestore? _firestore;
 
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
+
+  CollectionReference<Map<String, dynamic>> get _users =>
+      _db.collection('users');
 
   // Creates users/{uid} for a new account; does nothing if it already exists
   Future<void> createProfileIfMissing(AppUser user) async {
@@ -24,6 +30,33 @@ class UserService {
       'skills': <String>[],
       'photoUrl': null,
       'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // Live updates of one profile; emits null if the document doesn't exist
+  Stream<UserProfile?> watchUser(String uid) {
+    return _users
+        .doc(uid)
+        .snapshots()
+        .map(
+          (doc) => doc.exists ? UserProfile.fromMap(doc.id, doc.data()) : null,
+        );
+  }
+
+  // Reads one profile once; null if the document doesn't exist
+  Future<UserProfile?> getUser(String uid) async {
+    final doc = await _users.doc(uid).get();
+    return doc.exists ? UserProfile.fromMap(doc.id, doc.data()) : null;
+  }
+
+  // Saves the fields Edit Profile can change. Name and e-mail come from
+  // the account, so they are not changed here.
+  Future<void> updateProfile(UserProfile profile) {
+    return _users.doc(profile.uid).update({
+      'year': profile.year,
+      'majors': profile.majors,
+      'minors': profile.minors,
+      'skills': profile.skills,
     });
   }
 }
