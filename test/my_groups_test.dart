@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sunite/main.dart';
 import 'package:sunite/screens/my_groups/my_groups_screen.dart';
+
+import 'helpers/fake_auth_service.dart';
 
 // Use a tall phone-sized screen so whole screens are built
 void useTallScreen(WidgetTester tester) {
@@ -56,7 +57,7 @@ void main() {
     testWidgets('removing every request shows the empty state, '
         'and Browse boards opens Home', (tester) async {
       useTallScreen(tester);
-      await tester.pumpWidget(const SUniteApp());
+      await pumpApp(tester, signedInUser: testUser);
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),

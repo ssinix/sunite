@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
 import 'package:sunite/utils/app_spacing.dart';
@@ -58,9 +60,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
-    if (logOut == true) {
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-    }
+    if (logOut != true || !mounted) return;
+
+    final auth = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    // clear the back stack, then AuthGate shows Login
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    await auth.signOut();
+
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('You have been logged out')));
   }
 
   @override

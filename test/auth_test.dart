@@ -1,0 +1,215 @@
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sunite/models/auth_failure.dart';
+import 'package:sunite/screens/login/login_screen.dart';
+import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/utils/validators.dart';
+
+import 'helpers/fake_auth_service.dart';
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text).last);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('Auth gate', () {
+    testWidgets('shows Login when nobody is signed in', (tester) async {
+      await pumpApp(tester);
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+
+    testWidgets('skips Login when a session is restored', (tester) async {
+      await pumpApp(tester, signedInUser: testUser);
+
+      expect(find.byType(LoginScreen), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+  });
+
+  group('Log In', () {
+    testWidgets('a non-SU e-mail is rejected before calling Firebase',
+        (tester) async {
+      await pumpApp(tester);
+      await enterField(tester, 'SU e-mail', 'mert@gmail.com');
+      await enterField(tester, 'Password', 'secret123');
+      await tapText(tester, 'Log In');
+
+      expect(find.text('Must be @sabanciuniv.edu'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('a wrong password shows a message under Password',
+        (tester) async {
+      final auth = await pumpApp(tester);
+      auth.passwords[testUser.email] = 'secret123';
+
+      await enterField(tester, 'SU e-mail', testUser.email);
+      await enterField(tester, 'Password', 'wrong-one');
+      await tapText(tester, 'Log In');
+
+      expect(find.text('Wrong e-mail or password.'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('the right password opens Home', (tester) async {
+      final auth = await pumpApp(tester);
+      auth.passwords[testUser.email] = 'secret123';
+
+      await enterField(tester, 'SU e-mail', testUser.email);
+      await enterField(tester, 'Password', 'secret123');
+      await tapText(tester, 'Log In');
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Logged in as ${testUser.email}'), findsOneWidget);
+    });
+  });
+
+  group('Sign Up', () {
+    Future<void> fillSignUp(
+      WidgetTester tester, {
+      required String email,
+      required String password,
+    }) async {
+      await tapText(tester, 'No account? Create account');
+      await enterField(tester, 'Full name', 'Mert Ali');
+      await enterField(tester, 'SU e-mail', email);
+      await enterField(tester, 'Password', password);
+      await enterField(tester, 'Confirm password', password);
+      await tester.ensureVisible(find.text('Create Account'));
+      await tapText(tester, 'Create Account');
+    }
+
+    testWidgets('an e-mail already in use shows a message under SU e-mail',
+        (tester) async {
+      final auth = await pumpApp(tester);
+      auth.passwords[testUser.email] = 'secret123';
+
+      await fillSignUp(tester, email: testUser.email, password: 'another123');
+
+      expect(
+        find.text('An account with this e-mail already exists. Log in instead.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a weak password shows a message under Password',
+        (tester) async {
+      await pumpApp(tester);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: '123');
+
+      expect(
+        find.text('Password is too weak. Use at least 6 characters.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a new account opens Home with nothing to go back to',
+        (tester) async {
+      await pumpApp(tester);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Account created. Welcome, Mert Ali!'), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+    });
+
+    testWidgets('a new account gets a users/{uid} profile', (tester) async {
+      final users = FakeUserService();
+      await pumpApp(tester, users: users);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      final profile = users.profiles['uid-new@sabanciuniv.edu'];
+      expect(profile?.name, 'Mert Ali');
+      expect(profile?.email, 'new@sabanciuniv.edu');
+    });
+
+    testWidgets('a failed profile write still signs the user in',
+        (tester) async {
+      final users = FakeUserService()..fail = true;
+      await pumpApp(tester, users: users);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(users.profiles, isEmpty);
+    });
+  });
+
+  testWidgets('log in creates the profile if it is missing', (tester) async {
+    final users = FakeUserService();
+    final auth = await pumpApp(tester, users: users);
+    auth.passwords[testUser.email] = 'secret123';
+
+    await enterField(tester, 'SU e-mail', testUser.email);
+    await enterField(tester, 'Password', 'secret123');
+    await tapText(tester, 'Log In');
+
+    expect(users.profiles.containsKey('uid-${testUser.email}'), isTrue);
+  });
+
+  testWidgets('Log Out returns to Login and clears the back stack',
+      (tester) async {
+    // tall screen so Log Out is built
+    tester.view.physicalSize = const Size(1800, 4800);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await pumpApp(tester, signedInUser: testUser);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Profile'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Log Out');
+    // dialog button
+    await tapText(tester, 'Log Out');
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('You have been logged out'), findsOneWidget);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    expect(navigator.canPop(), isFalse);
+  });
+
+  test('SU e-mail check', () {
+    expect(validateSuEmail('mert@sabanciuniv.edu'), isNull);
+    expect(validateSuEmail('mert@gmail.com'), 'Must be @sabanciuniv.edu');
+    expect(validateSuEmail('mert ali@sabanciuniv.edu'), 'This e-mail address is not valid.');
+    expect(validateSuEmail('@sabanciuniv.edu'), 'This e-mail address is not valid.');
+  });
+
+  group('Firebase error messages', () {
+    AuthFailure failureFor(String code) =>
+        AuthService.failureFor(FirebaseAuthException(code: code));
+
+    test('wrong password and unknown e-mail give the same message', () {
+      for (final code in ['wrong-password', 'invalid-credential', 'user-not-found']) {
+        expect(failureFor(code).message, 'Wrong e-mail or password.');
+        expect(failureFor(code).field, AuthField.password);
+      }
+    });
+
+    test('each sign-up error belongs to the right field', () {
+      expect(failureFor('email-already-in-use').field, AuthField.email);
+      expect(failureFor('invalid-email').field, AuthField.email);
+      expect(failureFor('weak-password').field, AuthField.password);
+    });
+
+    test('unknown codes get a general message', () {
+      expect(
+        failureFor('something-new').message,
+        'Something went wrong. Please try again.',
+      );
+      expect(failureFor('something-new').field, AuthField.none);
+    });
+  });
+}

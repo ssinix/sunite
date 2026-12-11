@@ -1,6 +1,11 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/models/auth_failure.dart';
+import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/utils/snackbar_utils.dart';
+import 'package:sunite/utils/validators.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   String? _emailError;
+  String? _passwordError;
 
   @override
   void dispose() {
@@ -22,19 +28,49 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _logIn() {
-    setState(() {
-      _emailError = _emailController.text.trim().endsWith('@sabanciuniv.edu')
-          ? null
-          : "Must be @sabanciuniv.edu";
-    });
+  Future<void> _logIn() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
 
-    Navigator.pushReplacementNamed(context, '/home');
+    setState(() {
+      _emailError = validateSuEmail(email);
+      _passwordError = password.isEmpty ? "Enter your password" : null;
+    });
+    if (_emailError != null || _passwordError != null) return;
+
+    final auth = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    final success = await auth.signIn(email: email, password: password);
+
+    if (success) {
+      // AuthGate switches to Home
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text("Logged in as $email")));
+    } else if (mounted) {
+      _showError(auth.error!);
+    }
+  }
+
+  void _showError(AuthFailure error) {
+    if (error.field == AuthField.none) {
+      showAppSnackBar(context, error.message);
+      return;
+    }
+    setState(() {
+      if (error.field == AuthField.email) {
+        _emailError = error.message;
+      } else {
+        _passwordError = error.message;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final fieldWidth = min(MediaQuery.sizeOf(context).width * 0.8, 300.0);
+    final isLoading = context.watch<AuthProvider>().isLoading;
 
     return Scaffold(
       body: Center(
@@ -58,18 +94,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 title: "Password",
                 controller: _passwordController,
                 placeholderValue: "********",
+                errorText: _passwordError,
                 obscureText: true,
                 width: fieldWidth,
               ),
               const SizedBox(height: 20),
-              FilledButton(
+              AuthSubmitButton(
+                label: "Log In",
                 onPressed: _logIn,
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.black87,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  minimumSize: const Size(200, 50),
-                ),
-                child: const Text("Log In"),
+                isLoading: isLoading,
               ),
               const SizedBox(height: 10),
               TextButton(
@@ -105,6 +138,40 @@ class AppLogo extends StatelessWidget {
 }
 
 
+// Log In / Create Account button, spinner while loading
+class AuthSubmitButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onPressed;
+  final bool isLoading;
+
+  const AuthSubmitButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton(
+      onPressed: isLoading ? null : onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.black87,
+        disabledBackgroundColor: Colors.black54,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        minimumSize: const Size(200, 50),
+      ),
+      child: isLoading
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+            )
+          : Text(label),
+    );
+  }
+}
+
 class InputBox extends StatelessWidget {
   final String title;
   final TextEditingController controller;
@@ -138,6 +205,7 @@ class InputBox extends StatelessWidget {
             decoration: InputDecoration(
               hintText: placeholderValue,
               errorText: errorText,
+              errorMaxLines: 2,
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(width: 1.5, color: Colors.grey),
