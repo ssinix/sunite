@@ -171,17 +171,41 @@ void main() {
     expect(find.text('Profile saved'), findsNothing);
   });
 
-  testWidgets('Other User\'s Profile has no owner controls', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: OtherProfileScreen(profile: SampleProfiles.otherUser),
-      ),
+  testWidgets('Other User\'s Profile loads by ID and has no owner controls', (
+    tester,
+  ) async {
+    const elif = UserProfile(
+      uid: 'elif',
+      fullName: 'Elif Çamlıkaya',
+      email: 'elif.c@sabanciuniv.edu',
+      year: '3rd year',
+      majors: ['Computer Science & Eng.'],
+      minors: ['Business Analytics'],
+      skills: ['UI design', 'Figma', 'Dart'],
     );
+    await pumpWithProfiles(
+      tester,
+      const OtherProfileScreen(userId: 'elif'),
+      FakeProfileService(profiles: {'azra': azra, 'elif': elif}),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pumpAndSettle();
 
     expect(find.text('Elif Çamlıkaya'), findsOneWidget);
     expect(find.text('Contact by e-mail'), findsOneWidget);
     expect(find.text('Log Out'), findsNothing);
     expect(find.text('My Posts'), findsNothing);
+  });
+
+  testWidgets('Other User\'s Profile shows Profile not found', (tester) async {
+    await pumpWithProfiles(
+      tester,
+      const OtherProfileScreen(userId: 'nobody'),
+      signedInAsAzra(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile not found'), findsOneWidget);
   });
 
   // Issue #3: closing the "Add major" dialog used to crash Edit Profile
