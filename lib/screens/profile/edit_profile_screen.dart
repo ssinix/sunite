@@ -10,9 +10,9 @@ import 'package:sunite/widgets/user_avatar.dart';
 //
 // Normal use: opened from My Profile; Save returns the updated profile
 // with Navigator.pop.
-// First-time setup (isFirstTimeSetup: true): opened after e-mail
-// verification; the title is "Set up your profile", there is no back
-// arrow, and Save goes to Home.
+// First-time setup (isFirstTimeSetup: true): opened from the "Complete
+// your profile" card on My Profile after sign up; the title is "Set up
+// your profile" and the dialog says "Profile set up".
 class EditProfileScreen extends StatefulWidget {
   final UserProfile profile;
   final bool isFirstTimeSetup;
@@ -95,20 +95,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       skills: _skills,
     );
 
-    // Edit Profile form -> ProfileProvider.save -> UserService -> users/{uid}
-    if (!widget.isFirstTimeSetup) {
-      setState(() => _saving = true);
-      try {
-        await context.read<ProfileProvider>().save(updated);
-      } on ProfileException catch (error) {
-        if (!mounted) return;
-        setState(() => _saving = false);
-        showAppSnackBar(context, 'Couldn\'t save your profile. $error');
-        return;
-      }
+    // Edit Profile form -> ProfileProvider.save -> UserService -> users/{uid}.
+    // Sign up already created the document, so setup saves the same way.
+    setState(() => _saving = true);
+    try {
+      await context.read<ProfileProvider>().save(updated);
+    } on ProfileException catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
+      showAppSnackBar(context, 'Couldn\'t save your profile. $error');
+      return;
     }
+    if (!mounted) return;
+    setState(() => _saving = false);
 
     // Confirm the valid submission before leaving the form
     await showDialog<void>(
@@ -119,17 +118,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
     if (!mounted) return;
 
-    if (widget.isFirstTimeSetup) {
-      // TODO: save the profile to the backend once it exists
-      Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
-    } else {
-      // My Profile is already up to date: it listens to users/{uid}
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.pop(context, updated);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Profile saved')));
-    }
+    // My Profile is already up to date: it listens to users/{uid}
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context, updated);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isFirstTimeSetup ? 'Profile set up' : 'Profile saved',
+          ),
+        ),
+      );
   }
 
   @override
@@ -146,7 +146,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           widget.isFirstTimeSetup ? 'Set up your profile' : 'Edit Profile',
         ),
         // No back arrow during first-time setup
-        automaticallyImplyLeading: !widget.isFirstTimeSetup,
       ),
       body: Form(
         key: _formKey,
@@ -264,8 +263,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 }
 
 // Shown after a valid Save, like the "Post published" dialog (O3).
-// Done closes it; then Edit Profile goes back to My Profile, or to Home
-// during first-time setup.
+// Done closes it; then Edit Profile goes back to My Profile.
 class _ProfileSavedDialog extends StatelessWidget {
   final bool isFirstTimeSetup;
 

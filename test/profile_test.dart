@@ -93,6 +93,63 @@ void main() {
     expect(find.text('Azra At'), findsOneWidget);
   });
 
+  testWidgets('a new account completes first-time setup from My Profile', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    final service = FakeProfileService();
+    await pumpWithProfiles(
+      tester,
+      const ProfileScreen(),
+      service,
+      user: const AppUser(
+        uid: 'new',
+        email: 'deniz.kaya@sabanciuniv.edu',
+        name: 'Deniz Kaya',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // No users/{uid} yet (it failed at sign up): create it
+    expect(find.text('Set up your profile'), findsOneWidget);
+    await tester.tap(find.text('Create profile'));
+    await tester.pumpAndSettle();
+    expect(service.createCount, 1);
+    expect(find.text('Deniz Kaya'), findsOneWidget);
+
+    // Year and majors are still empty
+    await tester.tap(find.text('Set up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set up your profile'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2nd year').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add major'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Economics',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(service.profileOf('new')?.majors, ['Economics']);
+    expect(find.text('Profile set up'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // Back on My Profile, and the setup card is gone
+    expect(find.text('Economics'), findsOneWidget);
+    expect(find.text('Complete your profile'), findsNothing);
+  });
+
   testWidgets('Edit Profile saves a new skill and My Profile updates', (
     tester,
   ) async {

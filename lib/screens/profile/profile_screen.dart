@@ -6,6 +6,7 @@ import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
 import 'package:sunite/utils/app_spacing.dart';
+import 'package:sunite/utils/snackbar_utils.dart';
 import 'package:sunite/screens/profile/my_posts_screen.dart';
 import 'package:sunite/widgets/empty_state.dart';
 
@@ -20,13 +21,28 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   // Opens Edit Profile for the loaded profile
-  Future<void> _openEditProfile(UserProfile profile) async {
+  Future<void> _openEditProfile(
+    UserProfile profile, {
+    bool isFirstTimeSetup = false,
+  }) async {
     await Navigator.push<UserProfile>(
       context,
       MaterialPageRoute(
-        builder: (context) => EditProfileScreen(profile: profile),
+        builder: (context) => EditProfileScreen(
+          profile: profile,
+          isFirstTimeSetup: isFirstTimeSetup,
+        ),
       ),
     );
+  }
+
+  Future<void> _createMissingProfile(ProfileProvider provider) async {
+    try {
+      await provider.createMissingProfile();
+    } on ProfileException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Couldn\'t create your profile. $error');
+    }
   }
 
   // TODO: replace with navigation once these screens exist
@@ -109,23 +125,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final profile = provider.profile;
     if (profile == null) {
+      // Sign up creates users/{uid}; if that failed, create it here
       return EmptyState(
-        icon: Icons.person_outline,
-        title: 'No profile yet',
+        icon: Icons.person_add_alt,
+        title: 'Set up your profile',
         message: 'Your profile hasn\'t been created yet.',
-        buttonLabel: 'Try again',
-        onPressed: provider.retry,
+        buttonLabel: 'Create profile',
+        onPressed: () => _createMissingProfile(provider),
       );
     }
 
-    return _buildProfile(profile);
+    return _buildProfile(profile, needsSetup: provider.needsSetup);
   }
 
-  Widget _buildProfile(UserProfile profile) {
+  Widget _buildProfile(UserProfile profile, {required bool needsSetup}) {
     final colors = Theme.of(context).colorScheme;
 
     return ProfileView(
       profile: profile,
+      // First-time setup: shown until year and majors are filled in
+      belowEmail: needsSetup
+          ? Card(
+              child: ListTile(
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Complete your profile'),
+                subtitle: const Text(
+                  'Add your year, majors and skills so other students '
+                  'know who you are.',
+                ),
+                trailing: FilledButton(
+                  onPressed: () =>
+                      _openEditProfile(profile, isFirstTimeSetup: true),
+                  child: const Text('Set up'),
+                ),
+              ),
+            )
+          : null,
       onGroupTap: (group) => _comingSoon('Group Detail'),
       footer: [
         const SizedBox(height: AppSpacing.sm),
