@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "681798117754",
+    "project_id": "sunite-2ccad",
+    "storage_bucket": "sunite-2ccad.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:681798117754:android:748b0ab9834427bf12cec3",
+        "android_client_info": {
+          "package_name": "edu.sabanciuniv.sunite"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCUHAy3MOFzd2nE_Qo_kktWDM_QPWtVH04"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
