@@ -81,6 +81,26 @@ void main() {
     expect(provider.save(_azra), throwsA(isA<ProfileException>()));
   });
 
+  test('adds the groups the user is in to the profile', () async {
+    final service = FakeProfileService(profiles: {'azra': _azra});
+    final provider = ProfileProvider(service)..setUser(_user);
+    await pumpEventQueue();
+    expect(provider.profile?.currentGroups, isEmpty);
+
+    // Azra joins a group: the profile updates from the groups stream
+    service.setGroups('azra', const [
+      GroupMembership(
+        groupId: 'g1',
+        groupName: 'CS310 app team',
+        isOwner: true,
+      ),
+    ]);
+    await pumpEventQueue();
+
+    expect(provider.profile?.currentGroups.single.groupName, 'CS310 app team');
+    expect(provider.profile?.skills, ['Flutter']);
+  });
+
   test('signing out clears the profile', () async {
     final provider = ProfileProvider(
       FakeProfileService(profiles: {'azra': _azra}),

@@ -64,6 +64,31 @@ void main() {
     },
   );
 
+  testWidgets('My Profile lists the groups the user is in', (tester) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra()
+      ..setGroups('azra', const [
+        GroupMembership(
+          groupId: 'g1',
+          groupName: 'CS310 app team',
+          isOwner: true,
+        ),
+        GroupMembership(
+          groupId: 'g2',
+          groupName: 'CS412 study group',
+          isOwner: false,
+        ),
+      ]);
+    await pumpWithProfiles(tester, const ProfileScreen(), service);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not in any groups yet'), findsNothing);
+    expect(find.text('CS310 app team'), findsOneWidget);
+    expect(find.text('Owner'), findsOneWidget);
+    expect(find.text('CS412 study group'), findsOneWidget);
+    expect(find.text('Member'), findsOneWidget);
+  });
+
   testWidgets('My Profile shows a spinner while the profile loads', (
     tester,
   ) async {

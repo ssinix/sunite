@@ -16,10 +16,27 @@ class FakeProfileService implements UserService {
   // Set to make the next calls fail, e.g. to test error states
   Object? errorToThrow;
 
+  // uid -> groups shown under "Current groups"
+  final Map<String, List<GroupMembership>> _groups = {};
+
   int updateCount = 0;
   int createCount = 0;
 
   UserProfile? profileOf(String uid) => _profiles[uid];
+
+  // Puts [uid] in these groups, like a change in the groups collection
+  void setGroups(String uid, List<GroupMembership> groups) {
+    _groups[uid] = groups;
+    _changes.add(null);
+  }
+
+  @override
+  Stream<List<GroupMembership>> watchGroupsOf(String uid) async* {
+    yield _groups[uid] ?? const [];
+    await for (final _ in _changes.stream) {
+      yield _groups[uid] ?? const [];
+    }
+  }
 
   @override
   Future<void> createProfileIfMissing(AppUser user) async {

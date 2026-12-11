@@ -49,6 +49,29 @@ class UserService {
     return doc.exists ? UserProfile.fromMap(doc.id, doc.data()) : null;
   }
 
+  // Groups the user is in, for "Current groups" on profiles: every
+  // groups/{groupId} whose memberIds contains [uid]. Groups the user owns
+  // come first, then the rest by name.
+  Stream<List<GroupMembership>> watchGroupsOf(String uid) {
+    return _db
+        .collection('groups')
+        .where('memberIds', arrayContains: uid)
+        .snapshots()
+        .map((snapshot) {
+          final groups = [
+            for (final doc in snapshot.docs)
+              GroupMembership.fromGroup(uid, doc.id, doc.data()),
+          ];
+          groups.sort((a, b) {
+            if (a.isOwner != b.isOwner) return a.isOwner ? -1 : 1;
+            return a.groupName.toLowerCase().compareTo(
+              b.groupName.toLowerCase(),
+            );
+          });
+          return groups;
+        });
+  }
+
   // Saves the fields Edit Profile can change. Name and e-mail come from
   // the account, so they are not changed here.
   Future<void> updateProfile(UserProfile profile) {

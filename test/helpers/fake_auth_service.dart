@@ -103,6 +103,10 @@ class FakeUserService implements UserService {
   }
 
   @override
+  Stream<List<GroupMembership>> watchGroupsOf(String uid) =>
+      Stream.value(const []);
+
+  @override
   Future<void> updateProfile(UserProfile profile) async {}
 }
 

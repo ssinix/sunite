@@ -113,10 +113,33 @@ class UserProfile {
 
 // A group the user is in, and whether they own it or are a member
 class GroupMembership {
+  // Document ID in groups/{groupId}; empty for sample data
+  final String groupId;
   final String groupName;
   final bool isOwner;
 
-  const GroupMembership({required this.groupName, required this.isOwner});
+  const GroupMembership({
+    this.groupId = '',
+    required this.groupName,
+    required this.isOwner,
+  });
+
+  // From a groups/{groupId} document, seen from the user [uid]: the
+  // group's title, and whether [uid] is its owner
+  factory GroupMembership.fromGroup(
+    String uid,
+    String groupId,
+    Map<String, dynamic>? data,
+  ) {
+    final title = data?['title'];
+    return GroupMembership(
+      groupId: groupId,
+      groupName: title is String && title.trim().isNotEmpty
+          ? title.trim()
+          : 'Untitled group',
+      isOwner: data?['ownerId'] == uid,
+    );
+  }
 }
 
 // Options for the "Year of study" dropdown

@@ -11,6 +11,8 @@ import 'package:sunite/utils/error_messages.dart';
 //
 // Data flow: Firestore users/{uid} -> UserService -> UserProfile.fromMap
 // -> ProfileProvider -> screens (rebuilt with notifyListeners).
+// "Current groups" come from the groups collection (memberIds contains
+// the user's ID) and are added to the profile here.
 // main.dart tells it who is signed in, from AuthProvider.
 class ProfileProvider extends ChangeNotifier {
   ProfileProvider(this._service);
@@ -55,21 +57,19 @@ class ProfileProvider extends ChangeNotifier {
     _isLoading = uid != null;
     if (uid == null) return;
 
-    _subscription = _service
-        .watchUser(uid)
-        .listen(
-          (profile) {
-            _profile = profile;
-            _isLoading = false;
-            _error = null;
-            notifyListeners();
-          },
-          onError: (Object error) {
-            _error = friendlyErrorMessage(error);
-            _isLoading = false;
-            notifyListeners();
-          },
-        );
+    _subscription = watchUser(uid).listen(
+      (profile) {
+        _profile = profile;
+        _isLoading = false;
+        _error = null;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        _error = friendlyErrorMessage(error);
+        _isLoading = false;
+        notifyListeners();
+      },
+    );
   }
 
   // "Try again" on the error state
@@ -101,8 +101,49 @@ class ProfileProvider extends ChangeNotifier {
     }
   }
 
-  // Live updates of another user's profile (Other User's Profile)
-  Stream<UserProfile?> watchUser(String uid) => _service.watchUser(uid);
+  // Live updates of a profile together with the groups the user is in,
+  // for My Profile and Other User's Profile. Emits null if users/{uid}
+  // doesn't exist. If the groups can't be loaded, the profile is still
+  // shown, with no groups.
+  Stream<UserProfile?> watchUser(String uid) {
+    late final StreamController<UserProfile?> controller;
+    StreamSubscription<UserProfile?>? profileSubscription;
+    StreamSubscription<List<GroupMembership>>? groupsSubscription;
+    UserProfile? profile;
+    var groups = const <GroupMembership>[];
+    var profileLoaded = false;
+
+    void emit() {
+      if (!profileLoaded) return;
+      controller.add(profile?.copyWith(currentGroups: groups));
+    }
+
+    controller = StreamController<UserProfile?>(
+      onListen: () {
+        profileSubscription = _service.watchUser(uid).listen((value) {
+          profile = value;
+          profileLoaded = true;
+          emit();
+        }, onError: controller.addError);
+        groupsSubscription = _service
+            .watchGroupsOf(uid)
+            .listen(
+              (value) {
+                groups = value;
+                emit();
+              },
+              onError: (Object error) {
+                debugPrint('Could not load the groups of $uid: $error');
+              },
+            );
+      },
+      onCancel: () async {
+        await profileSubscription?.cancel();
+        await groupsSubscription?.cancel();
+      },
+    );
+    return controller.stream;
+  }
 
   // Another user's profile, read once and cached (names on cards)
   Future<UserProfile?> fetchUser(String uid) {
