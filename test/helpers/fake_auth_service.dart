@@ -9,6 +9,7 @@ import 'package:sunite/models/app_user.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/user_service.dart';
 
 // Fake Firebase Auth for widget tests
 class FakeAuthService implements AuthService {
@@ -67,15 +68,28 @@ const testUser = AppUser(
   name: 'Mert',
 );
 
-// Starts the app with the fake service
+// Fake users collection: uid -> profile
+class FakeUserService implements UserService {
+  final Map<String, AppUser> profiles = {};
+  bool fail = false;
+
+  @override
+  Future<void> createProfileIfMissing(AppUser user) async {
+    if (fail) throw Exception('offline');
+    profiles.putIfAbsent(user.uid, () => user);
+  }
+}
+
+// Starts the app with the fake services
 Future<FakeAuthService> pumpApp(
   WidgetTester tester, {
   AppUser? signedInUser,
+  FakeUserService? users,
 }) async {
   final service = FakeAuthService(signedInUser: signedInUser);
   await tester.pumpWidget(
     ChangeNotifierProvider(
-      create: (_) => AuthProvider(service),
+      create: (_) => AuthProvider(service, users ?? FakeUserService()),
       child: const SUniteApp(),
     ),
   );

@@ -4,9 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/auth_failure.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/user_service.dart';
 
 class AuthProvider extends ChangeNotifier {
-  AuthProvider(this._service) {
+  AuthProvider(this._service, this._users) {
     _subscription = _service.authStateChanges().listen((user) {
       _user = user;
       _isReady = true;
@@ -15,6 +16,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   final AuthService _service;
+  final UserService _users;
   late final StreamSubscription<AppUser?> _subscription;
 
   AppUser? _user;
@@ -52,7 +54,9 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _user = await action();
+      final user = await action();
+      _user = user;
+      await _createProfile(user);
       return true;
     } on AuthFailure catch (e) {
       _error = e;
@@ -63,6 +67,15 @@ class AuthProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  // if this fails the user is still signed in, and it is tried again on the next log in
+  Future<void> _createProfile(AppUser user) async {
+    try {
+      await _users.createProfileIfMissing(user);
+    } catch (e) {
+      debugPrint('Could not create users/${user.uid}: $e');
     }
   }
 

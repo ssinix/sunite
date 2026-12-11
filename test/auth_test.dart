@@ -118,6 +118,40 @@ void main() {
       expect(find.text('Account created. Welcome, Mert Ali!'), findsOneWidget);
       expect(find.byType(BackButton), findsNothing);
     });
+
+    testWidgets('a new account gets a users/{uid} profile', (tester) async {
+      final users = FakeUserService();
+      await pumpApp(tester, users: users);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      final profile = users.profiles['uid-new@sabanciuniv.edu'];
+      expect(profile?.name, 'Mert Ali');
+      expect(profile?.email, 'new@sabanciuniv.edu');
+    });
+
+    testWidgets('a failed profile write still signs the user in',
+        (tester) async {
+      final users = FakeUserService()..fail = true;
+      await pumpApp(tester, users: users);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(users.profiles, isEmpty);
+    });
+  });
+
+  testWidgets('log in creates the profile if it is missing', (tester) async {
+    final users = FakeUserService();
+    final auth = await pumpApp(tester, users: users);
+    auth.passwords[testUser.email] = 'secret123';
+
+    await enterField(tester, 'SU e-mail', testUser.email);
+    await enterField(tester, 'Password', 'secret123');
+    await tapText(tester, 'Log In');
+
+    expect(users.profiles.containsKey('uid-${testUser.email}'), isTrue);
   });
 
   testWidgets('Log Out returns to Login and clears the back stack',

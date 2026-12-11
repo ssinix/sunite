@@ -5,6 +5,7 @@ import 'package:sunite/firebase_options.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/screens/auth_gate.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/user_service.dart';
 import 'package:sunite/utils/app_theme.dart';
 import 'package:sunite/screens/login/create_account_screen.dart';
 
@@ -20,7 +21,9 @@ Future<void> main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider(AuthService())),
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(AuthService(), UserService()),
+        ),
       ],
       child: const SUniteApp(),
     ),
