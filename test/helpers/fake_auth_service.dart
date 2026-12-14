@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:sunite/main.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/user_service.dart';
@@ -88,8 +89,14 @@ Future<FakeAuthService> pumpApp(
 }) async {
   final service = FakeAuthService(signedInUser: signedInUser);
   await tester.pumpWidget(
-    ChangeNotifierProvider(
-      create: (_) => AuthProvider(service, users ?? FakeUserService()),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(service, users ?? FakeUserService()),
+        ),
+        // My Groups is built even when another tab is showing
+        ChangeNotifierProvider(create: (_) => GroupProvider()),
+      ],
       child: const SUniteApp(),
     ),
   );

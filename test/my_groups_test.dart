@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/screens/my_groups/my_groups_screen.dart';
-
-import 'helpers/fake_auth_service.dart';
 
 // Use a tall phone-sized screen so whole screens are built
 void useTallScreen(WidgetTester tester) {
@@ -11,11 +11,19 @@ void useTallScreen(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-// Opens My Groups on its own; Browse boards does nothing here
-Future<void> pumpMyGroups(WidgetTester tester) async {
+// Opens My Groups on its own
+Future<void> pumpMyGroups(
+  WidgetTester tester, {
+  VoidCallback? onBrowseBoards,
+}) async {
   useTallScreen(tester);
   await tester.pumpWidget(
-    MaterialApp(home: MyGroupsScreen(onBrowseBoards: () {})),
+    ChangeNotifierProvider(
+      create: (_) => GroupProvider(),
+      child: MaterialApp(
+        home: MyGroupsScreen(onBrowseBoards: onBrowseBoards ?? () {}),
+      ),
+    ),
   );
 }
 
@@ -55,16 +63,9 @@ void main() {
     });
 
     testWidgets('removing every request shows the empty state, '
-        'and Browse boards opens Home', (tester) async {
-      useTallScreen(tester);
-      await pumpApp(tester, signedInUser: testUser);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('My Groups'),
-        ),
-      );
-      await tester.pumpAndSettle();
+        'and Browse boards asks to open Home', (tester) async {
+      var browsed = false;
+      await pumpMyGroups(tester, onBrowseBoards: () => browsed = true);
       await selectTab(tester, 'My Requests');
 
       await tapText(tester, 'Cancel request');
@@ -75,7 +76,7 @@ void main() {
       expect(find.text('No requests yet'), findsOneWidget);
 
       await tapText(tester, 'Browse boards');
-      expect(find.text('Home screen coming soon'), findsOneWidget);
+      expect(browsed, isTrue);
     });
   });
 
