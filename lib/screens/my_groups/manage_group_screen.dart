@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sunite/data/sample_groups.dart';
 import 'package:sunite/models/group.dart';
-import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/models/join_request.dart';
 import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/screens/my_groups/widgets/pending_request_card.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
@@ -25,26 +26,29 @@ class ManageGroupScreen extends StatefulWidget {
 }
 
 class _ManageGroupScreenState extends State<ManageGroupScreen> {
-  void _accept(Group group, UserProfile user) {
-    context.read<GroupProvider>().acceptRequest(group, user);
-    showAppSnackBar(context, '${user.fullName} joined the group');
+  void _accept(JoinRequest request) {
+    context.read<GroupProvider>().acceptRequest(request);
+    final name = sampleUser(request.userId).fullName;
+    showAppSnackBar(context, '$name joined the group');
   }
 
-  void _decline(Group group, UserProfile user) {
-    context.read<GroupProvider>().declineRequest(group, user);
-    showAppSnackBar(context, 'Declined ${user.fullName}\'s request');
+  void _decline(JoinRequest request) {
+    context.read<GroupProvider>().declineRequest(request);
+    final name = sampleUser(request.userId).fullName;
+    showAppSnackBar(context, 'Declined $name\'s request');
   }
 
-  void _removeMember(Group group, UserProfile user) {
-    context.read<GroupProvider>().removeMember(group, user);
-    showAppSnackBar(context, '${user.fullName} was removed from the group');
+  void _removeMember(Group group, String memberId) {
+    context.read<GroupProvider>().removeMember(group, memberId);
+    final name = sampleUser(memberId).fullName;
+    showAppSnackBar(context, '$name was removed from the group');
   }
 
-  void _openProfile(UserProfile user) {
+  void _openProfile(String userId) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => OtherProfileScreen(profile: user),
+        builder: (context) => OtherProfileScreen(profile: sampleUser(userId)),
       ),
     );
   }
@@ -76,9 +80,9 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     // Falls back to the opened version while the screen closes after a delete
-    final group =
-        context.watch<GroupProvider>().groupById(widget.group.id) ??
-        widget.group;
+    final provider = context.watch<GroupProvider>();
+    final group = provider.groupById(widget.group.id) ?? widget.group;
+    final requests = provider.pendingRequestsFor(group.id);
 
     return Scaffold(
       appBar: AppBar(
@@ -108,14 +112,14 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
               ),
               const SizedBox(width: AppSpacing.sm),
               Text(
-                '${group.memberCount}/${group.maxMembers}',
+                '${group.memberCount}/${group.capacity}',
                 style: textTheme.titleMedium,
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
           LinearProgressIndicator(
-            value: group.memberCount / group.maxMembers,
+            value: group.memberCount / group.capacity,
             minHeight: 6,
           ),
           if (group.isFull) ...[
@@ -130,25 +134,25 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
 
           // Pending requests
           Text(
-            'PENDING REQUESTS (${group.pendingCount})',
+            'PENDING REQUESTS (${requests.length})',
             style: AppTextStyles.sectionLabel,
           ),
           const SizedBox(height: AppSpacing.sm),
-          if (group.pendingRequests.isEmpty)
+          if (requests.isEmpty)
             Text(
               'No pending requests',
               style: textTheme.bodyMedium
                   ?.copyWith(color: colors.onSurfaceVariant),
             )
           else
-            for (final user in group.pendingRequests)
+            for (final request in requests)
               PendingRequestCard(
-                key: ValueKey(user.email),
-                user: user,
+                key: ValueKey(request.id),
+                user: sampleUser(request.userId),
                 canAccept: !group.isFull,
-                onAccept: () => _accept(group, user),
-                onDecline: () => _decline(group, user),
-                onTap: () => _openProfile(user),
+                onAccept: () => _accept(request),
+                onDecline: () => _decline(request),
+                onTap: () => _openProfile(request.userId),
               ),
           const SizedBox(height: AppSpacing.lg),
 
@@ -157,27 +161,27 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
             'MEMBERS (${group.memberCount})',
             style: AppTextStyles.sectionLabel,
           ),
-          for (final member in group.members)
+          for (final memberId in group.memberIds)
             ListTile(
-              key: ValueKey(member.email),
+              key: ValueKey(memberId),
               contentPadding: EdgeInsets.zero,
-              leading: UserAvatar(user: member),
-              title: Text(member.fullName),
+              leading: UserAvatar(user: sampleUser(memberId)),
+              title: Text(sampleUser(memberId).fullName),
               subtitle: Text(
-                group.isOwnedBy(member) ? 'Owner' : 'Member',
+                group.isOwnedBy(memberId) ? 'Owner' : 'Member',
               ),
-              trailing: group.isOwnedBy(member)
+              trailing: group.isOwnedBy(memberId)
                   ? null
                   : TextButton(
-                      onPressed: () => _removeMember(group, member),
+                      onPressed: () => _removeMember(group, memberId),
                       style: TextButton.styleFrom(
                         foregroundColor: colors.error,
                       ),
                       child: const Text('Remove'),
                     ),
-              onTap: group.isOwnedBy(member)
+              onTap: group.isOwnedBy(memberId)
                   ? null
-                  : () => _openProfile(member),
+                  : () => _openProfile(memberId),
             ),
           const SizedBox(height: AppSpacing.lg),
 

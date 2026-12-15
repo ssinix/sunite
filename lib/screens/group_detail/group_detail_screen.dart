@@ -32,13 +32,13 @@ class GroupDetailScreen extends StatefulWidget {
 }
 
 class _GroupDetailScreenState extends State<GroupDetailScreen> {
-  bool _isCurrentUser(UserProfile user) => user.email == currentUser.email;
+  bool _isCurrentUser(String userId) => userId == currentUserId;
 
-  void _openProfile(UserProfile user) {
+  void _openProfile(String userId) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => OtherProfileScreen(profile: user),
+        builder: (context) => OtherProfileScreen(profile: sampleUser(userId)),
       ),
     );
   }
@@ -85,7 +85,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final group = context.watch<GroupProvider>().groupById(widget.groupId);
+    final provider = context.watch<GroupProvider>();
+    final group = provider.groupById(widget.groupId);
 
     if (group == null) {
       return Scaffold(
@@ -104,7 +105,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           child: SizedBox(
             width: double.infinity,
             height: 48,
-            child: _buildActionButton(group),
+            child: _buildActionButton(
+              group,
+              hasPendingRequest: provider.hasPendingRequest(group.id),
+            ),
           ),
         ),
       ),
@@ -114,6 +118,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   Widget _buildDetails(Group group) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final owner = sampleUser(group.ownerId);
 
     return ListView(
       padding: AppSpacing.screenPadding,
@@ -153,11 +158,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           ),
         InfoRow(
           label: 'Capacity',
-          value: '${group.memberCount}/${group.maxMembers} members',
+          value: '${group.memberCount}/${group.capacity} members',
         ),
         const SizedBox(height: AppSpacing.xs),
         LinearProgressIndicator(
-          value: group.memberCount / group.maxMembers,
+          value: group.memberCount / group.capacity,
           minHeight: 6,
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -186,15 +191,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         Card(
           margin: EdgeInsets.zero,
           child: ListTile(
-            leading: UserAvatar(user: group.owner),
+            leading: UserAvatar(user: owner),
             title: Text(
-              group.owner.fullName,
+              owner.fullName,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            subtitle: Text(_userDetails(group.owner)),
-            onTap: _isCurrentUser(group.owner)
+            subtitle: Text(_userDetails(owner)),
+            onTap: _isCurrentUser(group.ownerId)
                 ? null
-                : () => _openProfile(group.owner),
+                : () => _openProfile(group.ownerId),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -208,8 +213,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         MemberAvatars(
           group: group,
           // Tapping a member opens their profile (not your own)
-          onMemberTap: (member) {
-            if (!_isCurrentUser(member)) _openProfile(member);
+          onMemberTap: (memberId) {
+            if (!_isCurrentUser(memberId)) _openProfile(memberId);
           },
         ),
       ],
@@ -223,16 +228,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   // The bottom button for each viewer (wireframe states 6a-6e)
-  Widget _buildActionButton(Group group) {
+  Widget _buildActionButton(Group group, {required bool hasPendingRequest}) {
     final colors = Theme.of(context).colorScheme;
 
-    if (group.isOwnedBy(currentUser)) {
+    if (group.isOwnedBy(currentUserId)) {
       return FilledButton(
         onPressed: () => _openManageGroup(group),
         child: const Text('Manage Group'),
       );
     }
-    if (group.hasMember(currentUser)) {
+    if (group.hasMember(currentUserId)) {
       return OutlinedButton(
         onPressed: () => _leaveGroup(group),
         style: OutlinedButton.styleFrom(
@@ -242,7 +247,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         child: const Text('Leave Group'),
       );
     }
-    if (group.hasRequestFrom(currentUser)) {
+    if (hasPendingRequest) {
       // null disables the button until the owner answers
       return OutlinedButton.icon(
         onPressed: null,

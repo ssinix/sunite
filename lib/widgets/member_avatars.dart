@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:sunite/data/sample_groups.dart';
 import 'package:sunite/models/group.dart';
-import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 
 // A group's members as small profile circles, plus an empty circle for
@@ -10,8 +10,8 @@ class MemberAvatars extends StatelessWidget {
   final double radius;
   final WrapAlignment alignment;
 
-  // Optional: called when a member's circle is tapped
-  final void Function(UserProfile member)? onMemberTap;
+  // Optional: called with the member's user ID when their circle is tapped
+  final void Function(String memberId)? onMemberTap;
 
   const MemberAvatars({
     super.key,
@@ -32,15 +32,15 @@ class MemberAvatars extends StatelessWidget {
       spacing: spacing,
       runSpacing: spacing,
       children: [
-        for (final member in group.members)
+        for (final memberId in group.memberIds)
           Tooltip(
-            message: member.fullName,
+            message: sampleUser(memberId).fullName,
             child: GestureDetector(
-              onTap: onMemberTap == null ? null : () => onMemberTap!(member),
-              child: UserAvatar(user: member, radius: radius),
+              onTap: onMemberTap == null ? null : () => onMemberTap!(memberId),
+              child: UserAvatar(user: sampleUser(memberId), radius: radius),
             ),
           ),
-        for (int i = group.memberCount; i < group.maxMembers; i++)
+        for (int i = group.memberCount; i < group.capacity; i++)
           Container(
             width: radius * 2,
             height: radius * 2,

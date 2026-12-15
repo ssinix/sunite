@@ -2,13 +2,32 @@ import 'package:sunite/models/group.dart';
 import 'package:sunite/models/join_request.dart';
 import 'package:sunite/models/user_profile.dart';
 
-// Sample data until groups come from the backend.
+// Sample groups and join requests. Users are referred to by ID, the
+// same way the groups and joinRequests documents do.
 
-// The logged-in user until login exists
-const currentUser = SampleProfiles.currentUser;
+// The user the sample data is seen from
+const currentUserId = 'uid-azra';
 
-const _azra = currentUser;
-const _elif = SampleProfiles.otherUser;
+const Map<String, UserProfile> _users = {
+  'uid-azra': SampleProfiles.currentUser,
+  'uid-elif': SampleProfiles.otherUser,
+  'uid-mert': _mert,
+  'uid-ece': _ece,
+  'uid-can': _can,
+};
+
+const _unknownUser = UserProfile(
+  fullName: 'SUnite student',
+  email: '',
+  year: '',
+  majors: [],
+  minors: [],
+  skills: [],
+  currentGroups: [],
+);
+
+// The profile of the user with this ID
+UserProfile sampleUser(String id) => _users[id] ?? _unknownUser;
 
 const _mert = UserProfile(
   fullName: 'Mert Ali İlter',
@@ -53,8 +72,8 @@ const _can = UserProfile(
 );
 
 class SampleGroups {
-  // Groups Azra created (My Groups > Owned)
-  static const List<Group> owned = [
+  static const List<Group> groups = [
+    // Owned by Azra
     Group(
       id: 'cs310-team',
       title: 'CS310 app team',
@@ -63,10 +82,9 @@ class SampleGroups {
       description: 'Building SUnite for the CS310 project. We meet on '
           'Tuesdays after class and need people who know Flutter.',
       lookingFor: ['Flutter'],
-      maxMembers: 5,
-      owner: _azra,
-      members: [_azra, _mert, _elif],
-      pendingRequests: [_ece, _can],
+      capacity: 5,
+      ownerId: 'uid-azra',
+      memberIds: ['uid-azra', 'uid-mert', 'uid-elif'],
     ),
     Group(
       id: 'food-waste-app',
@@ -76,11 +94,9 @@ class SampleGroups {
           'at a discount. Looking for a backend developer and someone '
           'for marketing.',
       lookingFor: ['Backend', 'Marketing'],
-      maxMembers: 3,
-      owner: _azra,
-      members: [_azra, _can],
-      // More requests than open spots: accepting one fills the group
-      pendingRequests: [_mert, _ece],
+      capacity: 3,
+      ownerId: 'uid-azra',
+      memberIds: ['uid-azra', 'uid-can'],
     ),
     Group(
       id: 'career-fair',
@@ -90,15 +106,12 @@ class SampleGroups {
       description: 'Visiting the career fair as a group and preparing '
           'our CVs together the week before.',
       lookingFor: ['Any major'],
-      maxMembers: 6,
-      owner: _azra,
-      members: [_azra, _mert, _ece, _elif],
-      pendingRequests: [],
+      capacity: 6,
+      ownerId: 'uid-azra',
+      memberIds: ['uid-azra', 'uid-mert', 'uid-ece', 'uid-elif'],
     ),
-  ];
 
-  // Groups Azra is a member of (My Groups > Joined)
-  static const List<Group> joined = [
+    // Azra is a member
     Group(
       id: 'ens491-team',
       title: 'ENS491 project team',
@@ -107,46 +120,84 @@ class SampleGroups {
       description: 'Graduation project on recommending study groups '
           'with machine learning.',
       lookingFor: ['Backend', 'ML'],
-      maxMembers: 4,
-      owner: _mert,
-      members: [_mert, _azra, _ece],
-      pendingRequests: [],
+      capacity: 4,
+      ownerId: 'uid-mert',
+      memberIds: ['uid-mert', 'uid-azra', 'uid-ece'],
+    ),
+
+    // Azra asked to join
+    Group(
+      id: 'cs412-study',
+      title: 'CS412 study group',
+      category: 'Course Groups',
+      categoryDetail: 'CS412',
+      description: 'Weekly study sessions in the library before '
+          'the CS412 midterm and final.',
+      lookingFor: ['Python', 'ML'],
+      capacity: 4,
+      ownerId: 'uid-can',
+      memberIds: ['uid-can', 'uid-ece'],
+    ),
+    Group(
+      id: 'bologna-erasmus',
+      title: 'Going to Bologna in Fall 2027',
+      category: 'Erasmus',
+      categoryDetail: 'Bologna',
+      description: 'Looking for a flatmate near the university for '
+          'the Fall 2027 semester.',
+      lookingFor: ['Flatmate'],
+      capacity: 3,
+      ownerId: 'uid-elif',
+      memberIds: ['uid-elif', 'uid-ece', 'uid-mert'],
     ),
   ];
 
-  // Join requests Azra sent that are still pending or were declined
-  // (My Groups > My Requests)
-  static const List<JoinRequest> myRequests = [
+  // IDs follow JoinRequest.idFor: '<groupId>_<userId>'
+  static const List<JoinRequest> requests = [
+    // To Azra's groups
     JoinRequest(
-      group: Group(
-        id: 'cs412-study',
-        title: 'CS412 study group',
-        category: 'Course Groups',
-        categoryDetail: 'CS412',
-        description: 'Weekly study sessions in the library before '
-            'the CS412 midterm and final.',
-        lookingFor: ['Python', 'ML'],
-        maxMembers: 4,
-        owner: _can,
-        members: [_can, _ece],
-        pendingRequests: [_azra],
-      ),
+      id: 'cs310-team_uid-ece',
+      groupId: 'cs310-team',
+      userId: 'uid-ece',
+      ownerId: 'uid-azra',
       status: RequestStatus.pending,
     ),
     JoinRequest(
-      group: Group(
-        id: 'bologna-erasmus',
-        title: 'Going to Bologna in Fall 2027',
-        category: 'Erasmus',
-        categoryDetail: 'Bologna',
-        description: 'Looking for a flatmate near the university for '
-            'the Fall 2027 semester.',
-        lookingFor: ['Flatmate'],
-        maxMembers: 3,
-        owner: _elif,
-        members: [_elif, _ece, _mert],
-        pendingRequests: [],
-      ),
+      id: 'cs310-team_uid-can',
+      groupId: 'cs310-team',
+      userId: 'uid-can',
+      ownerId: 'uid-azra',
+      status: RequestStatus.pending,
+    ),
+    // More requests than open spots: accepting one fills the group
+    JoinRequest(
+      id: 'food-waste-app_uid-mert',
+      groupId: 'food-waste-app',
+      userId: 'uid-mert',
+      ownerId: 'uid-azra',
+      status: RequestStatus.pending,
+    ),
+    JoinRequest(
+      id: 'food-waste-app_uid-ece',
+      groupId: 'food-waste-app',
+      userId: 'uid-ece',
+      ownerId: 'uid-azra',
+      status: RequestStatus.pending,
+    ),
+
+    // Sent by Azra
+    JoinRequest(
+      id: 'cs412-study_uid-azra',
+      groupId: 'cs412-study',
+      userId: 'uid-azra',
+      ownerId: 'uid-can',
+      status: RequestStatus.pending,
+    ),
+    JoinRequest(
+      id: 'bologna-erasmus_uid-azra',
+      groupId: 'bologna-erasmus',
+      userId: 'uid-azra',
+      ownerId: 'uid-elif',
       status: RequestStatus.declined,
     ),
   ];

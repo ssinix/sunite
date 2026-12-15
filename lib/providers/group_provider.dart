@@ -2,46 +2,60 @@ import 'package:flutter/foundation.dart';
 import 'package:sunite/data/sample_groups.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/models/join_request.dart';
-import 'package:sunite/models/user_profile.dart';
 
 // Shared state for the groups feature. My Groups, Group Detail and
 // Manage Group read the groups from here and change them only through
 // its methods, so a change on one screen shows up on the others.
 //
-// The groups are the sample data, kept in memory.
+// The groups and join requests are the sample data, kept in memory.
 class GroupProvider extends ChangeNotifier {
-  // Every group the user is related to: owned, joined or requested
-  final List<Group> _groups = [
-    ...SampleGroups.owned,
-    ...SampleGroups.joined,
-    for (final request in SampleGroups.myRequests) request.group,
-  ];
-
-  // Groups whose owner declined the user's request
-  final Set<String> _declinedGroupIds = {
-    for (final request in SampleGroups.myRequests)
-      if (request.status == RequestStatus.declined) request.group.id,
-  };
+  final List<Group> _groups = [...SampleGroups.groups];
+  final List<JoinRequest> _requests = [...SampleGroups.requests];
 
   // My Groups > Owned
-  List<Group> get ownedGroups =>
-      List.unmodifiable(_groups.where((group) => group.isOwnedBy(currentUser)));
+  List<Group> get ownedGroups => List.unmodifiable(
+    _groups.where((group) => group.isOwnedBy(currentUserId)),
+  );
 
   // My Groups > Joined: groups the user is in but doesn't own
   List<Group> get joinedGroups => List.unmodifiable(
     _groups.where(
-      (group) => group.hasMember(currentUser) && !group.isOwnedBy(currentUser),
+      (group) =>
+          group.hasMember(currentUserId) && !group.isOwnedBy(currentUserId),
     ),
   );
 
-  // My Groups > My Requests: pending and declined requests
-  List<JoinRequest> get myRequests => List.unmodifiable([
-    for (final group in _groups)
-      if (group.hasRequestFrom(currentUser))
-        JoinRequest(group: group, status: RequestStatus.pending)
-      else if (_declinedGroupIds.contains(group.id))
-        JoinRequest(group: group, status: RequestStatus.declined),
-  ]);
+  // My Groups > My Requests: the user's pending and declined requests,
+  // each with its group for the card
+  List<JoinRequest> get myRequests {
+    final requests = <JoinRequest>[];
+    for (final request in _requests) {
+      final group = groupById(request.groupId);
+      final isMine = request.userId == currentUserId;
+      if (isMine && request.status != RequestStatus.accepted && group != null) {
+        requests.add(request.copyWith(group: group));
+      }
+    }
+    return List.unmodifiable(requests);
+  }
+
+  // Manage Group: requests to this group the owner hasn't answered yet
+  List<JoinRequest> pendingRequestsFor(String groupId) => List.unmodifiable(
+    _requests.where(
+      (request) =>
+          request.groupId == groupId && request.status == RequestStatus.pending,
+    ),
+  );
+
+  int pendingCountFor(String groupId) => pendingRequestsFor(groupId).length;
+
+  // Group Detail: whether the user is waiting for an answer from this group
+  bool hasPendingRequest(String groupId) {
+    final id = JoinRequest.idFor(groupId, currentUserId);
+    return _requests.any(
+      (request) => request.id == id && request.status == RequestStatus.pending,
+    );
+  }
 
   // The latest version of a group, or null if it was deleted
   Group? groupById(String id) {
@@ -51,69 +65,77 @@ class GroupProvider extends ChangeNotifier {
     return null;
   }
 
-  // O2 on Group Detail
+  // O2 on Group Detail. Asking again after a decline replaces the old
+  // request, since there is one request per user and group.
   void sendJoinRequest(Group group) {
-    _declinedGroupIds.remove(group.id);
-    _replace(
-      group.copyWith(pendingRequests: [...group.pendingRequests, currentUser]),
+    final id = JoinRequest.idFor(group.id, currentUserId);
+    _requests.removeWhere((request) => request.id == id);
+    _requests.add(
+      JoinRequest(
+        id: id,
+        groupId: group.id,
+        userId: currentUserId,
+        ownerId: group.ownerId,
+        status: RequestStatus.pending,
+        createdAt: DateTime.now(),
+      ),
     );
+    notifyListeners();
   }
 
   // Cancels a pending request, or clears a declined one from My Requests
   void removeRequest(JoinRequest request) {
-    final group = request.group;
-    if (request.status == RequestStatus.declined) {
-      _declinedGroupIds.remove(group.id);
-      notifyListeners();
-      return;
-    }
-    _replace(
+    _requests.removeWhere((r) => r.id == request.id);
+    notifyListeners();
+  }
+
+  // Manage Group: adds the user to the members and marks the request
+  // accepted. A full group can't accept anyone, so nothing changes then.
+  void acceptRequest(JoinRequest request) {
+    final group = groupById(request.groupId);
+    if (group == null || group.isFull) return;
+
+    _replaceGroup(
+      group.copyWith(memberIds: [...group.memberIds, request.userId]),
+    );
+    _replaceRequest(request.copyWith(status: RequestStatus.accepted));
+    notifyListeners();
+  }
+
+  void declineRequest(JoinRequest request) {
+    _replaceRequest(request.copyWith(status: RequestStatus.declined));
+    notifyListeners();
+  }
+
+  // Manage Group (the owner removes someone) and Leave Group. The old
+  // request goes too, so the user can ask to join again later.
+  void removeMember(Group group, String userId) {
+    _replaceGroup(
       group.copyWith(
-        pendingRequests: _without(group.pendingRequests, currentUser),
+        memberIds: group.memberIds.where((id) => id != userId).toList(),
       ),
     );
+    final requestId = JoinRequest.idFor(group.id, userId);
+    _requests.removeWhere((request) => request.id == requestId);
+    notifyListeners();
   }
 
-  // Manage Group: moves the user from the requests to the members.
-  // A full group can't accept anyone, so nothing changes then.
-  void acceptRequest(Group group, UserProfile user) {
-    if (group.isFull) return;
-    _replace(
-      group.copyWith(
-        members: [...group.members, user],
-        pendingRequests: _without(group.pendingRequests, user),
-      ),
-    );
-  }
+  void leaveGroup(Group group) => removeMember(group, currentUserId);
 
-  void declineRequest(Group group, UserProfile user) {
-    _replace(
-      group.copyWith(pendingRequests: _without(group.pendingRequests, user)),
-    );
-  }
-
-  // Manage Group (the owner removes someone) and Leave Group
-  void removeMember(Group group, UserProfile user) {
-    _replace(group.copyWith(members: _without(group.members, user)));
-  }
-
-  void leaveGroup(Group group) => removeMember(group, currentUser);
-
+  // Deletes the group together with every request to it
   void deleteGroup(Group group) {
     _groups.removeWhere((g) => g.id == group.id);
+    _requests.removeWhere((request) => request.groupId == group.id);
     notifyListeners();
   }
 
-  // Swaps the stored group for its updated copy and rebuilds the screens
-  void _replace(Group updated) {
+  void _replaceGroup(Group updated) {
     final index = _groups.indexWhere((g) => g.id == updated.id);
-    if (index == -1) return;
-    _groups[index] = updated;
-    notifyListeners();
+    if (index != -1) _groups[index] = updated;
   }
 
-  // The list without this user (users are compared by e-mail)
-  List<UserProfile> _without(List<UserProfile> users, UserProfile user) {
-    return users.where((u) => u.email != user.email).toList();
+  void _replaceRequest(JoinRequest updated) {
+    final index = _requests.indexWhere((r) => r.id == updated.id);
+    if (index != -1) _requests[index] = updated;
   }
 }

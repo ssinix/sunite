@@ -122,15 +122,16 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
 
   // Rebuilds whenever GroupProvider changes, e.g. after Manage Group
   Widget _buildSelectedList() {
-    final groups = context.watch<GroupProvider>();
+    final provider = context.watch<GroupProvider>();
 
-    if (_selectedTab == 0) return _buildOwnedList(groups.ownedGroups);
-    if (_selectedTab == 1) return _buildJoinedList(groups.joinedGroups);
-    return _buildRequestList(groups.myRequests);
+    if (_selectedTab == 0) return _buildOwnedList(provider);
+    if (_selectedTab == 1) return _buildJoinedList(provider.joinedGroups);
+    return _buildRequestList(provider.myRequests);
   }
 
-  Widget _buildOwnedList(List<Group> groups) {
+  Widget _buildOwnedList(GroupProvider provider) {
     final colors = Theme.of(context).colorScheme;
+    final groups = provider.ownedGroups;
 
     if (groups.isEmpty) {
       return EmptyState(
@@ -148,12 +149,13 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
       itemCount: groups.length,
       itemBuilder: (context, index) {
         final group = groups[index];
+        final pendingCount = provider.pendingCountFor(group.id);
         return GroupCard(
           key: ValueKey(group.id),
           group: group,
-          badge: group.pendingCount > 0
+          badge: pendingCount > 0
               ? StatusLabel(
-                  text: '${group.pendingCount} pending',
+                  text: '$pendingCount pending',
                   color: colors.error,
                   textColor: colors.onError,
                 )
@@ -206,11 +208,15 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
       itemCount: requests.length,
       itemBuilder: (context, index) {
         final request = requests[index];
+        final group = request.group;
+        // myRequests only lists requests whose group was found
+        if (group == null) return const SizedBox.shrink();
+
         return GroupCard(
-          key: ValueKey(request.group.id),
-          group: request.group,
+          key: ValueKey(request.id),
+          group: group,
           badge: _buildStatusLabel(request.status),
-          onTap: () => _openGroupDetail(request.group),
+          onTap: () => _openGroupDetail(group),
           action: TextButton(
             onPressed: () => _removeRequest(request),
             child: Text(
