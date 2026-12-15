@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:sunite/data/sample_groups.dart';
+import 'package:sunite/data/sample_users.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 

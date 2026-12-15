@@ -25,7 +25,6 @@ void main() {
       expect(request.userId, 'uid-ece');
       expect(request.ownerId, 'uid-azra');
       expect(request.status, RequestStatus.declined);
-      expect(request.group, isNull);
     });
 
     test('a missing or unknown status counts as pending', () {

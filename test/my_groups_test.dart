@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/screens/my_groups/my_groups_screen.dart';
 
+import 'helpers/fake_group_service.dart';
+
 // Use a tall phone-sized screen so whole screens are built
 void useTallScreen(WidgetTester tester) {
   tester.view.physicalSize = const Size(1200, 4800);
@@ -11,20 +13,24 @@ void useTallScreen(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-// Opens My Groups on its own
+// Opens My Groups on its own, signed in as azra. Uses the sample groups
+// unless a service is given.
 Future<void> pumpMyGroups(
   WidgetTester tester, {
   VoidCallback? onBrowseBoards,
+  FakeGroupService? service,
 }) async {
   useTallScreen(tester);
   await tester.pumpWidget(
     ChangeNotifierProvider(
-      create: (_) => GroupProvider(),
+      create: (_) => GroupProvider(service ?? FakeGroupService.withSampleData())
+        ..setUser(azra),
       child: MaterialApp(
         home: MyGroupsScreen(onBrowseBoards: onBrowseBoards ?? () {}),
       ),
     ),
   );
+  await tester.pumpAndSettle();
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
@@ -77,6 +83,42 @@ void main() {
 
       await tapText(tester, 'Browse boards');
       expect(browsed, isTrue);
+    });
+
+    testWidgets('a new account sees the empty states', (tester) async {
+      await pumpMyGroups(tester, service: FakeGroupService());
+
+      expect(find.text('No groups yet'), findsOneWidget);
+      await selectTab(tester, 'Joined');
+      expect(find.text('No joined groups yet'), findsOneWidget);
+    });
+
+    testWidgets('a failed load shows an error, and Try again reloads',
+        (tester) async {
+      final service = FakeGroupService.withSampleData()..failReads = true;
+      await pumpMyGroups(tester, service: service);
+      expect(find.text('Could not load your groups'), findsOneWidget);
+
+      service.failReads = false;
+      await tapText(tester, 'Try again');
+
+      expect(find.text('CS310 app team'), findsOneWidget);
+    });
+
+    testWidgets('a failed action keeps the card and explains why',
+        (tester) async {
+      final service = FakeGroupService.withSampleData();
+      await pumpMyGroups(tester, service: service);
+      await selectTab(tester, 'My Requests');
+
+      service.failWrites = true;
+      await tapText(tester, 'Cancel request');
+
+      expect(
+        find.text('Could not remove the request. Please try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('CS412 study group'), findsOneWidget);
     });
   });
 

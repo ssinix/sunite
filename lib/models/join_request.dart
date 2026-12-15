@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:sunite/models/group.dart';
 import 'package:sunite/utils/firestore_readers.dart';
 
 enum RequestStatus { pending, accepted, declined }
@@ -15,10 +14,6 @@ class JoinRequest {
   final RequestStatus status;
   final DateTime? createdAt;
 
-  // The requested group, shown on the My Requests card. It is not part
-  // of the document; GroupProvider adds it.
-  final Group? group;
-
   const JoinRequest({
     required this.id,
     required this.groupId,
@@ -26,7 +21,6 @@ class JoinRequest {
     required this.ownerId,
     required this.status,
     this.createdAt,
-    this.group,
   });
 
   // The document ID for a user's request to a group
@@ -54,8 +48,8 @@ class JoinRequest {
     };
   }
 
-  // Returns a copy with only the given fields changed
-  JoinRequest copyWith({RequestStatus? status, Group? group}) {
+  // Returns a copy with a new status
+  JoinRequest copyWith({RequestStatus? status}) {
     return JoinRequest(
       id: id,
       groupId: groupId,
@@ -63,7 +57,6 @@ class JoinRequest {
       ownerId: ownerId,
       status: status ?? this.status,
       createdAt: createdAt,
-      group: group ?? this.group,
     );
   }
 

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sunite/data/sample_groups.dart';
+import 'package:sunite/data/sample_users.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/models/join_request.dart';
 import 'package:sunite/providers/group_provider.dart';
@@ -9,6 +9,7 @@ import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
 import 'package:sunite/utils/app_text_styles.dart';
 import 'package:sunite/utils/dialog_utils.dart';
+import 'package:sunite/utils/group_action.dart';
 import 'package:sunite/utils/snackbar_utils.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 
@@ -26,22 +27,34 @@ class ManageGroupScreen extends StatefulWidget {
 }
 
 class _ManageGroupScreenState extends State<ManageGroupScreen> {
-  void _accept(JoinRequest request) {
-    context.read<GroupProvider>().acceptRequest(request);
+  Future<void> _accept(JoinRequest request) {
+    final groups = context.read<GroupProvider>();
     final name = sampleUser(request.userId).fullName;
-    showAppSnackBar(context, '$name joined the group');
+    return runGroupAction(
+      context,
+      () => groups.acceptRequest(request),
+      done: '$name joined the group',
+    );
   }
 
-  void _decline(JoinRequest request) {
-    context.read<GroupProvider>().declineRequest(request);
+  Future<void> _decline(JoinRequest request) {
+    final groups = context.read<GroupProvider>();
     final name = sampleUser(request.userId).fullName;
-    showAppSnackBar(context, 'Declined $name\'s request');
+    return runGroupAction(
+      context,
+      () => groups.declineRequest(request),
+      done: 'Declined $name\'s request',
+    );
   }
 
-  void _removeMember(Group group, String memberId) {
-    context.read<GroupProvider>().removeMember(group, memberId);
+  Future<void> _removeMember(Group group, String memberId) {
+    final groups = context.read<GroupProvider>();
     final name = sampleUser(memberId).fullName;
-    showAppSnackBar(context, '$name was removed from the group');
+    return runGroupAction(
+      context,
+      () => groups.removeMember(group, memberId),
+      done: '$name was removed from the group',
+    );
   }
 
   void _openProfile(String userId) {
@@ -70,9 +83,13 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
     // Stop if the user cancelled, or if this screen closed in the meantime
     if (!confirmed || !mounted) return;
 
-    context.read<GroupProvider>().deleteGroup(group);
-    showAppSnackBar(context, '"${group.title}" was deleted');
-    Navigator.pop(context);
+    final groups = context.read<GroupProvider>();
+    final deleted = await runGroupAction(
+      context,
+      () => groups.deleteGroup(group),
+      done: '"${group.title}" was deleted',
+    );
+    if (deleted && mounted) Navigator.pop(context);
   }
 
   @override

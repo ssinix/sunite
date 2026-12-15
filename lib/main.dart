@@ -6,6 +6,7 @@ import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/screens/auth_gate.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/group_service.dart';
 import 'package:sunite/services/user_service.dart';
 import 'package:sunite/utils/app_theme.dart';
 import 'package:sunite/screens/login/create_account_screen.dart';
@@ -25,7 +26,11 @@ Future<void> main() async {
         ChangeNotifierProvider(
           create: (_) => AuthProvider(AuthService(), UserService()),
         ),
-        ChangeNotifierProvider(create: (_) => GroupProvider()),
+        // Follows the signed-in user from AuthProvider
+        ChangeNotifierProxyProvider<AuthProvider, GroupProvider>(
+          create: (_) => GroupProvider(GroupService()),
+          update: (_, auth, groups) => groups!..setUser(auth.user),
+        ),
       ],
       child: const SUniteApp(),
     ),

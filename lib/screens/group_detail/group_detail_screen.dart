@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sunite/data/sample_groups.dart';
+import 'package:sunite/data/sample_users.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/group_provider.dart';
@@ -9,7 +9,7 @@ import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
 import 'package:sunite/utils/app_text_styles.dart';
 import 'package:sunite/utils/dialog_utils.dart';
-import 'package:sunite/utils/snackbar_utils.dart';
+import 'package:sunite/utils/group_action.dart';
 import 'package:sunite/widgets/info_row.dart';
 import 'package:sunite/widgets/member_avatars.dart';
 import 'package:sunite/widgets/status_label.dart';
@@ -32,7 +32,16 @@ class GroupDetailScreen extends StatefulWidget {
 }
 
 class _GroupDetailScreenState extends State<GroupDetailScreen> {
-  bool _isCurrentUser(String userId) => userId == currentUserId;
+  // Created once, so a rebuild doesn't start a new Firestore listener.
+  // The screen listens to the group itself, because a visitor's groups
+  // aren't in GroupProvider.
+  late final Stream<Group?> _groupStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _groupStream = context.read<GroupProvider>().watchGroup(widget.groupId);
+  }
 
   void _openProfile(String userId) {
     Navigator.push(
@@ -55,8 +64,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     );
     if (!confirmed || !mounted) return;
 
-    context.read<GroupProvider>().sendJoinRequest(group);
-    showAppSnackBar(context, 'Join request sent');
+    final groups = context.read<GroupProvider>();
+    await runGroupAction(
+      context,
+      () => groups.sendJoinRequest(group),
+      done: 'Join request sent',
+    );
   }
 
   Future<void> _leaveGroup(Group group) async {
@@ -69,8 +82,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     );
     if (!confirmed || !mounted) return;
 
-    context.read<GroupProvider>().leaveGroup(group);
-    showAppSnackBar(context, 'You left ${group.title}');
+    final groups = context.read<GroupProvider>();
+    await runGroupAction(
+      context,
+      () => groups.leaveGroup(group),
+      done: 'You left ${group.title}',
+    );
   }
 
   // Owner only. If the group is deleted there, this screen shows that.
@@ -85,37 +102,59 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The user's requests and ID, for the action button
     final provider = context.watch<GroupProvider>();
-    final group = provider.groupById(widget.groupId);
 
-    if (group == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Group')),
-        body: const Center(child: Text('This group no longer exists')),
-      );
-    }
+    return StreamBuilder<Group?>(
+      stream: _groupStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _buildPlaceholder(
+            const Text('Could not load this group. Go back and try again.'),
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return _buildPlaceholder(const CircularProgressIndicator());
+        }
+        final group = snapshot.data;
+        if (group == null) {
+          return _buildPlaceholder(const Text('This group no longer exists'));
+        }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Group')),
-      body: _buildDetails(group),
-      // The action button stays at the bottom while the details scroll
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: AppSpacing.screenPadding,
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: _buildActionButton(
-              group,
-              hasPendingRequest: provider.hasPendingRequest(group.id),
+        return Scaffold(
+          appBar: AppBar(title: const Text('Group')),
+          body: _buildDetails(group, provider.userId),
+          // The action button stays at the bottom while the details scroll
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: AppSpacing.screenPadding,
+              child: SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: _buildActionButton(
+                  group,
+                  userId: provider.userId,
+                  hasPendingRequest: provider.hasPendingRequest(group.id),
+                ),
+              ),
             ),
           ),
-        ),
+        );
+      },
+    );
+  }
+
+  // Loading, error and deleted states: only the app bar and one widget
+  Widget _buildPlaceholder(Widget child) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Group')),
+      body: Center(
+        child: Padding(padding: AppSpacing.screenPadding, child: child),
       ),
     );
   }
 
-  Widget _buildDetails(Group group) {
+  Widget _buildDetails(Group group, String userId) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final owner = sampleUser(group.ownerId);
@@ -197,7 +236,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             subtitle: Text(_userDetails(owner)),
-            onTap: _isCurrentUser(group.ownerId)
+            onTap: group.isOwnedBy(userId)
                 ? null
                 : () => _openProfile(group.ownerId),
           ),
@@ -214,7 +253,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           group: group,
           // Tapping a member opens their profile (not your own)
           onMemberTap: (memberId) {
-            if (!_isCurrentUser(memberId)) _openProfile(memberId);
+            if (memberId != userId) _openProfile(memberId);
           },
         ),
       ],
@@ -228,16 +267,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   // The bottom button for each viewer (wireframe states 6a-6e)
-  Widget _buildActionButton(Group group, {required bool hasPendingRequest}) {
+  Widget _buildActionButton(
+    Group group, {
+    required String userId,
+    required bool hasPendingRequest,
+  }) {
     final colors = Theme.of(context).colorScheme;
 
-    if (group.isOwnedBy(currentUserId)) {
+    if (group.isOwnedBy(userId)) {
       return FilledButton(
         onPressed: () => _openManageGroup(group),
         child: const Text('Manage Group'),
       );
     }
-    if (group.hasMember(currentUserId)) {
+    if (group.hasMember(userId)) {
       return OutlinedButton(
         onPressed: () => _leaveGroup(group),
         style: OutlinedButton.styleFrom(

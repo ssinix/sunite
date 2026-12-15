@@ -5,9 +5,9 @@ import 'package:sunite/models/join_request.dart';
 import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/screens/group_detail/group_detail_screen.dart';
 import 'package:sunite/screens/my_groups/manage_group_screen.dart';
-import 'package:sunite/utils/app_colors.dart';
+import 'package:sunite/screens/my_groups/widgets/sent_request_card.dart';
 import 'package:sunite/utils/app_spacing.dart';
-import 'package:sunite/utils/snackbar_utils.dart';
+import 'package:sunite/utils/group_action.dart';
 import 'package:sunite/widgets/empty_state.dart';
 import 'package:sunite/widgets/group_card.dart';
 import 'package:sunite/widgets/status_label.dart';
@@ -56,11 +56,12 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
   }
 
   // Cancels a pending request, or clears a declined one
-  void _removeRequest(JoinRequest request) {
-    context.read<GroupProvider>().removeRequest(request);
-    showAppSnackBar(
+  Future<void> _removeRequest(JoinRequest request) {
+    final groups = context.read<GroupProvider>();
+    return runGroupAction(
       context,
-      request.status == RequestStatus.pending
+      () => groups.removeRequest(request),
+      done: request.status == RequestStatus.pending
           ? 'Request cancelled'
           : 'Request removed',
     );
@@ -123,6 +124,19 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
   // Rebuilds whenever GroupProvider changes, e.g. after Manage Group
   Widget _buildSelectedList() {
     final provider = context.watch<GroupProvider>();
+
+    if (provider.error != null) {
+      return EmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Could not load your groups',
+        message: provider.error!,
+        buttonLabel: 'Try again',
+        onPressed: provider.retry,
+      );
+    }
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
     if (_selectedTab == 0) return _buildOwnedList(provider);
     if (_selectedTab == 1) return _buildJoinedList(provider.joinedGroups);
@@ -208,42 +222,13 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
       itemCount: requests.length,
       itemBuilder: (context, index) {
         final request = requests[index];
-        final group = request.group;
-        // myRequests only lists requests whose group was found
-        if (group == null) return const SizedBox.shrink();
-
-        return GroupCard(
+        return SentRequestCard(
           key: ValueKey(request.id),
-          group: group,
-          badge: _buildStatusLabel(request.status),
-          onTap: () => _openGroupDetail(group),
-          action: TextButton(
-            onPressed: () => _removeRequest(request),
-            child: Text(
-              request.status == RequestStatus.pending
-                  ? 'Cancel request'
-                  : 'Remove',
-            ),
-          ),
+          request: request,
+          onTap: _openGroupDetail,
+          onRemove: () => _removeRequest(request),
         );
       },
-    );
-  }
-
-  Widget _buildStatusLabel(RequestStatus status) {
-    final colors = Theme.of(context).colorScheme;
-
-    if (status == RequestStatus.pending) {
-      return const StatusLabel(
-        text: 'Pending',
-        color: AppColors.warning,
-        textColor: Colors.black87,
-      );
-    }
-    return StatusLabel(
-      text: 'Declined',
-      color: colors.error,
-      textColor: colors.onError,
     );
   }
 }

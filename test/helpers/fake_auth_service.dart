@@ -12,6 +12,8 @@ import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/user_service.dart';
 
+import 'fake_group_service.dart';
+
 // Fake Firebase Auth for widget tests
 class FakeAuthService implements AuthService {
   FakeAuthService({AppUser? signedInUser}) {
@@ -86,6 +88,7 @@ Future<FakeAuthService> pumpApp(
   WidgetTester tester, {
   AppUser? signedInUser,
   FakeUserService? users,
+  FakeGroupService? groups,
 }) async {
   final service = FakeAuthService(signedInUser: signedInUser);
   await tester.pumpWidget(
@@ -95,7 +98,10 @@ Future<FakeAuthService> pumpApp(
           create: (_) => AuthProvider(service, users ?? FakeUserService()),
         ),
         // My Groups is built even when another tab is showing
-        ChangeNotifierProvider(create: (_) => GroupProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, GroupProvider>(
+          create: (_) => GroupProvider(groups ?? FakeGroupService()),
+          update: (_, auth, provider) => provider!..setUser(auth.user),
+        ),
       ],
       child: const SUniteApp(),
     ),
