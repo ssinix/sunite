@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 import 'package:sunite/firebase_options.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/post_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/auth_gate.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/board_filter_service.dart';
 import 'package:sunite/services/post_service.dart';
+import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
 import 'package:sunite/utils/app_theme.dart';
 import 'package:sunite/screens/login/create_account_screen.dart';
@@ -25,12 +28,23 @@ Future<void> main() async {
     PostService.useEmulator();
   }
 
+  // Load the saved theme before the first frame, so the app doesn't
+  // flash light before switching to dark
+  final settings = SettingsProvider(SettingsService());
+  await settings.load();
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
           create: (_) => AuthProvider(AuthService(), UserService()),
         ),
+        // Follows the signed-in user from AuthProvider
+        ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
+          create: (_) => ProfileProvider(UserService()),
+          update: (_, auth, profiles) => profiles!..setUser(auth.user),
+        ),
+        ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider(
           create: (_) => PostProvider(PostService(), BoardFilterService()),
         ),
@@ -49,6 +63,9 @@ class SUniteApp extends StatelessWidget {
       title: 'SUnite',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      // Light or dark, as saved on My Profile
+      themeMode: context.watch<SettingsProvider>().themeMode,
       home: const AuthGate(),
       routes: {
         '/signup': (context) => const CreateAccountScreen(),

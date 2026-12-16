@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/home/home_categories.dart';
 import 'package:sunite/screens/home/home_posts.dart';
 import 'package:sunite/utils/app_spacing.dart';
@@ -12,11 +12,9 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final name = context.watch<AuthProvider>().user?.name ?? '';
-    final firstName = name.trim().split(' ').first;
-    final greeting = firstName.isEmpty
-        ? 'What are you looking for?'
-        : 'Hi $firstName, what are you looking for?';
+    // First name from the signed-in user's profile; empty while it loads
+    final fullName = context.watch<ProfileProvider>().profile?.fullName ?? '';
+    final firstName = fullName.split(' ').first;
 
     return Scaffold(
       appBar: AppBar(
@@ -32,8 +30,10 @@ class HomeScreen extends StatelessWidget {
           children: [
             // 1) Greeting
             Text(
-              greeting,
-              style: text.bodyLarge?.copyWith(color: Colors.grey.shade700),
+              firstName.isEmpty
+                  ? 'Hi, what are you looking for?'
+                  : 'Hi $firstName, what are you looking for?',
+              style: text.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: AppSpacing.md),
 
@@ -47,7 +47,7 @@ class HomeScreen extends StatelessWidget {
               style: text.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1,
-                color: Colors.grey.shade600,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),

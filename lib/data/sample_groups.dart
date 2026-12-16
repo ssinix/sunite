@@ -1,4 +1,5 @@
 import 'package:sunite/models/group.dart';
+import 'package:sunite/data/sample_profiles.dart';
 import 'package:sunite/models/join_request.dart';
 import 'package:sunite/models/user_profile.dart';
 

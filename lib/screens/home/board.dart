@@ -150,7 +150,7 @@ class _BoardScreenState extends State<BoardScreen> {
       children: [
         Text(
           '${visible.length} ${visible.length == 1 ? 'post' : 'posts'} · newest first',
-          style: text.bodySmall?.copyWith(color: Colors.grey.shade600),
+          style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: AppSpacing.sm),
         Expanded(
@@ -159,7 +159,7 @@ class _BoardScreenState extends State<BoardScreen> {
                   child: Text(
                     'No posts match your search or filter.',
                     style: text.bodyMedium
-                        ?.copyWith(color: Colors.grey.shade600),
+                        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     textAlign: TextAlign.center,
                   ),
                 )

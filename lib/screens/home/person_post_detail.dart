@@ -103,7 +103,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             const SizedBox(width: AppSpacing.sm),
             Text(
               post.category,
-              style: text.bodySmall?.copyWith(color: Colors.grey.shade600),
+              style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -163,12 +163,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         return Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade300),
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
-              CircleAvatar(radius: 22, backgroundColor: Colors.grey.shade300),
+              CircleAvatar(radius: 22, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -182,7 +182,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     Text(
                       details,
                       style:
-                          text.bodySmall?.copyWith(color: Colors.grey.shade600),
+                          text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -205,8 +205,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           child: LinearProgressIndicator(
             value: (members / max).clamp(0, 1).toDouble(),
             minHeight: 6,
-            backgroundColor: Colors.grey.shade300,
-            color: Colors.black,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
       ],
@@ -219,7 +219,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       style: Theme.of(context).textTheme.labelMedium?.copyWith(
             fontWeight: FontWeight.w700,
             letterSpacing: 1,
-            color: Colors.grey.shade700,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
     );
   }
@@ -231,7 +231,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       child: Row(
         children: [
           Text(label,
-              style: text.bodyMedium?.copyWith(color: Colors.grey.shade700)),
+              style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const Spacer(),
           Text(value,
               style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
@@ -240,9 +240,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  ButtonStyle get _blackButton => ElevatedButton.styleFrom(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+  ButtonStyle get _filledButton => ElevatedButton.styleFrom(
+        backgroundColor: Theme.of(context).colorScheme.onSurface,
+        foregroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       );
 
@@ -276,7 +276,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Widget _bottomButton(Post post, int? members) {
     if (!post.isGroup) {
       return ElevatedButton(
-        style: _blackButton,
+        style: _filledButton,
         onPressed: () {
           // TODO(Ece): open 12. Other User's Profile for post.authorId
         },
@@ -291,7 +291,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (_requested) {
       return OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.black,
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
@@ -302,7 +302,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
 
     return ElevatedButton(
-      style: _blackButton,
+      style: _filledButton,
       onPressed: () => _confirmJoin(post),
       child: const Text('Request to Join'),
     );
@@ -324,7 +324,7 @@ class _Message extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: Colors.grey.shade500),
+            Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
             const SizedBox(height: AppSpacing.md),
             Text(
               text,
@@ -332,7 +332,7 @@ class _Message extends StatelessWidget {
               style: Theme.of(context)
                   .textTheme
                   .bodyLarge
-                  ?.copyWith(color: Colors.grey.shade700),
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),

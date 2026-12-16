@@ -8,4 +8,14 @@ class AppTheme {
     colorScheme: ColorScheme.fromSeed(seedColor: AppColors.seed),
     fontFamily: 'Inter',
   );
+
+  // Same seed color and font, with the dark version of the palette
+  static final ThemeData dark = ThemeData(
+    useMaterial3: true,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: AppColors.seed,
+      brightness: Brightness.dark,
+    ),
+    fontFamily: 'Inter',
+  );
 }

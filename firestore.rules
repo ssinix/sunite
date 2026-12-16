@@ -1,0 +1,128 @@
+rules_version = '2';
+
+// SUnite Firestore security rules.
+// Only signed-in users can read or write, and they can only change their
+// own data, checked with request.auth.uid. Publish changes in the
+// Firebase console (Firestore > Rules) or with:
+//   firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Fields that the write changes compared with the stored document
+    function changedFields() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // users/{uid}: UserProfile
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      // Sign up creates the user's own profile, with their own e-mail
+      allow create: if isUser(uid)
+        && request.resource.data.keys().hasOnly(
+             ['name', 'email', 'year', 'majors', 'minors', 'skills',
+              'photoUrl', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email;
+
+      // Edit Profile; the e-mail and createdAt can't be changed
+      allow update: if isUser(uid)
+        && changedFields().hasOnly(
+             ['name', 'year', 'majors', 'minors', 'skills', 'photoUrl']);
+    }
+
+    // posts/{postId}: only the author can edit or delete a post, and
+    // can't hand it over to someone else
+    match /posts/{postId} {
+      allow read: if signedIn();
+      allow create: if isUser(request.resource.data.authorId);
+      allow update: if isUser(resource.data.authorId)
+        && request.resource.data.authorId == resource.data.authorId;
+      allow delete: if isUser(resource.data.authorId);
+    }
+
+    // groups/{groupId}: Group
+    match /groups/{groupId} {
+      function memberCount(group) {
+        return group.memberIds.size();
+      }
+
+      // Accepting a request can't go over the capacity. A change that
+      // adds nobody, such as removing a member, is always fine.
+      function fitsCapacity() {
+        return memberCount(request.resource.data) <= memberCount(resource.data)
+          || memberCount(request.resource.data)
+               <= request.resource.data.capacity;
+      }
+
+      // Leave Group: a member removes only themselves from memberIds
+      function isLeaving() {
+        return signedIn()
+          && changedFields().hasOnly(['memberIds'])
+          && request.auth.uid in resource.data.memberIds
+          && !(request.auth.uid in request.resource.data.memberIds)
+          && resource.data.memberIds.hasAll(request.resource.data.memberIds)
+          && memberCount(request.resource.data)
+               == memberCount(resource.data) - 1;
+      }
+
+      allow read: if signedIn();
+
+      // The owner creates the group and is its only member
+      allow create: if isUser(request.resource.data.ownerId)
+        && request.resource.data.memberIds == [request.auth.uid];
+
+      allow update: if isLeaving()
+        || (isUser(resource.data.ownerId)
+            && request.resource.data.ownerId == resource.data.ownerId
+            && fitsCapacity());
+
+      // Deleting a post also deletes the group with the same ID. A person
+      // post has no group, so deleting one that doesn't exist is allowed.
+      allow delete: if signedIn()
+        && (resource == null || isUser(resource.data.ownerId));
+    }
+
+    // joinRequests/{groupId}_{userId}: JoinRequest
+    match /joinRequests/{requestId} {
+      // A pending request from the signed-in user to a real group
+      function isOwnPendingRequest() {
+        let data = request.resource.data;
+        return isUser(data.userId)
+          && requestId == data.groupId + '_' + data.userId
+          && data.status == 'pending'
+          && data.ownerId == get(
+               /databases/$(database)/documents/groups/$(data.groupId)
+             ).data.ownerId;
+      }
+
+      // Only the requester and the group's owner see a request
+      allow read: if isUser(resource.data.userId)
+        || isUser(resource.data.ownerId);
+
+      allow create: if isOwnPendingRequest();
+
+      // The owner accepts or declines. The requester can ask again after
+      // a decline, which replaces their old request.
+      allow update: if isOwnPendingRequest()
+        || (isUser(resource.data.ownerId)
+            && changedFields().hasOnly(['status'])
+            && request.resource.data.status in ['accepted', 'declined']);
+
+      // Cancel, Leave Group, Remove Member and Delete Group. Leaving also
+      // deletes the request of a member who never sent one, so deleting a
+      // request that doesn't exist is allowed.
+      allow delete: if signedIn()
+        && (resource == null
+            || isUser(resource.data.userId)
+            || isUser(resource.data.ownerId));
+    }
+  }
+}
