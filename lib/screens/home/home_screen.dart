@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/home/create_post.dart';
 import 'package:sunite/screens/home/home_categories.dart';
 import 'package:sunite/screens/home/home_posts.dart';
@@ -8,11 +10,13 @@ import 'package:sunite/utils/app_spacing.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  static const String userName = 'Azra'; // TODO: take from the logged-in user
-
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+
+    // First name from the signed-in user's profile; empty while it loads
+    final fullName = context.watch<ProfileProvider>().profile?.fullName ?? '';
+    final firstName = fullName.split(' ').first;
 
     return Scaffold(
       appBar: AppBar(
@@ -28,7 +32,9 @@ class HomeScreen extends StatelessWidget {
           children: [
             // 1) Greeting
             Text(
-              'Hi $userName, what are you looking for?',
+              firstName.isEmpty
+                  ? 'Hi, what are you looking for?'
+                  : 'Hi $firstName, what are you looking for?',
               style: text.bodyLarge?.copyWith(color: Colors.grey.shade700),
             ),
             const SizedBox(height: AppSpacing.md),
