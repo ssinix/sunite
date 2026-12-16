@@ -20,7 +20,8 @@ class UserProfile {
   // come from the groups collection.
   final List<GroupMembership> currentGroups;
 
-  // Profile photo from the internet; null shows the initials instead
+  // Profile photo: a web address, or the photo itself as a data: URI when
+  // it was chosen on Edit Profile; null shows the initials instead
   final String? photoUrl;
 
   // When the profile was created; null until Firestore sets it
@@ -76,13 +77,16 @@ class UserProfile {
     };
   }
 
-  // Returns a copy with only the given fields changed (used by Edit Profile)
+  // Returns a copy with only the given fields changed (used by Edit
+  // Profile). removePhoto is needed because a null photoUrl means "keep".
   UserProfile copyWith({
     String? year,
     List<String>? majors,
     List<String>? minors,
     List<String>? skills,
     List<GroupMembership>? currentGroups,
+    String? photoUrl,
+    bool removePhoto = false,
   }) {
     return UserProfile(
       uid: uid,
@@ -93,7 +97,7 @@ class UserProfile {
       minors: minors ?? this.minors,
       skills: skills ?? this.skills,
       currentGroups: currentGroups ?? this.currentGroups,
-      photoUrl: photoUrl,
+      photoUrl: removePhoto ? null : photoUrl ?? this.photoUrl,
       createdAt: createdAt,
     );
   }

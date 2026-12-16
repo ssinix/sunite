@@ -6,7 +6,8 @@ import 'package:sunite/utils/app_spacing.dart';
 import 'package:sunite/utils/snackbar_utils.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 
-// 13. Edit Profile: edits year, majors, minors and skills.
+// 13. Edit Profile: edits the photo, year, majors, minors and
+// skills.
 //
 // Normal use: opened from My Profile; Save returns the updated profile
 // with Navigator.pop.
@@ -35,6 +36,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late List<String> _majors;
   late List<String> _minors;
   late List<String> _skills;
+  String? _photoUrl;
 
   // Shown under Majors after the user taps Save with no major added
   bool _showMajorError = false;
@@ -51,6 +53,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _majors = List.of(widget.profile.majors);
     _minors = List.of(widget.profile.minors);
     _skills = List.of(widget.profile.skills);
+    _photoUrl = widget.profile.photoUrl;
   }
 
   @override
@@ -80,6 +83,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (value != null) _addTo(list, value);
   }
 
+  // Opens the gallery and shows the chosen photo; Save stores it
+  Future<void> _choosePhoto() async {
+    try {
+      final photo = await context.read<ProfileProvider>().pickPhoto();
+      if (!mounted || photo == null) return;
+      setState(() => _photoUrl = photo);
+    } on ProfileException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, '$error');
+    }
+  }
+
+  // The profile with the chosen photo, also used for the preview
+  UserProfile get _profileWithPhoto => widget.profile.copyWith(
+    photoUrl: _photoUrl,
+    removePhoto: _photoUrl == null,
+  );
+
   Future<void> _save() async {
     if (_saving) return;
     final formValid = _formKey.currentState!.validate();
@@ -88,7 +109,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     });
     if (!formValid || _majors.isEmpty) return;
 
-    final updated = widget.profile.copyWith(
+    final updated = _profileWithPhoto.copyWith(
       year: _year,
       majors: _majors,
       minors: _minors,
@@ -153,8 +174,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           padding: AppSpacing.screenPadding,
           children: [
             // Avatar with name and e-mail (these can't be edited)
-            Center(child: UserAvatar(user: widget.profile, radius: 36)),
-            const SizedBox(height: AppSpacing.sm),
+            Center(child: UserAvatar(user: _profileWithPhoto, radius: 36)),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: _saving ? null : _choosePhoto,
+                  child: Text(
+                    _photoUrl == null ? 'Add photo' : 'Change photo',
+                  ),
+                ),
+                if (_photoUrl != null)
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() => _photoUrl = null),
+                    child: const Text('Remove photo'),
+                  ),
+              ],
+            ),
             Text(
               '${widget.profile.fullName} · ${widget.profile.email}',
               textAlign: TextAlign.center,
