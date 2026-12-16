@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import 'package:sunite/firebase_options.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/auth_gate.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
 import 'package:sunite/utils/app_theme.dart';
 import 'package:sunite/screens/login/create_account_screen.dart';
@@ -19,6 +21,11 @@ Future<void> main() async {
     await AuthService.useEmulator();
   }
 
+  // Load the saved theme before the first frame, so the app doesn't
+  // flash light before switching to dark
+  final settings = SettingsProvider(SettingsService());
+  await settings.load();
+
   runApp(
     MultiProvider(
       providers: [
@@ -30,6 +37,7 @@ Future<void> main() async {
           create: (_) => ProfileProvider(UserService()),
           update: (_, auth, profiles) => profiles!..setUser(auth.user),
         ),
+        ChangeNotifierProvider.value(value: settings),
       ],
       child: const SUniteApp(),
     ),
@@ -45,6 +53,9 @@ class SUniteApp extends StatelessWidget {
       title: 'SUnite',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      // Light or dark, as saved on My Profile
+      themeMode: context.watch<SettingsProvider>().themeMode,
       home: const AuthGate(),
       routes: {
         '/signup': (context) => const CreateAccountScreen(),
