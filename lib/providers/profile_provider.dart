@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/services/photo_service.dart';
 import 'package:sunite/services/user_service.dart';
 import 'package:sunite/utils/error_messages.dart';
 
@@ -15,9 +16,11 @@ import 'package:sunite/utils/error_messages.dart';
 // the user's ID) and are added to the profile here.
 // main.dart tells it who is signed in, from AuthProvider.
 class ProfileProvider extends ChangeNotifier {
-  ProfileProvider(this._service);
+  ProfileProvider(this._service, {PhotoService? photos})
+    : _photos = photos ?? PhotoService();
 
   final UserService _service;
+  final PhotoService _photos;
   StreamSubscription<UserProfile?>? _subscription;
 
   AppUser? _user;
@@ -87,6 +90,19 @@ class ProfileProvider extends ChangeNotifier {
       await _service.createProfileIfMissing(user);
     } catch (error) {
       throw ProfileException(friendlyErrorMessage(error));
+    }
+  }
+
+  // Opens the gallery for Edit Profile. Returns null if nothing was
+  // chosen; the photo is only saved with the rest of the form.
+  Future<String?> pickPhoto() async {
+    try {
+      return await _photos.pickPhoto();
+    } on PhotoTooLargeException {
+      throw const ProfileException('This photo is too large.');
+    } catch (error) {
+      debugPrint('Could not open the photo: $error');
+      throw const ProfileException('Couldn\'t open this photo.');
     }
   }
 

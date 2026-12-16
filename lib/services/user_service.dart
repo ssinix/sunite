@@ -80,6 +80,7 @@ class UserService {
       'majors': profile.majors,
       'minors': profile.minors,
       'skills': profile.skills,
+      'photoUrl': profile.photoUrl,
     });
   }
 }

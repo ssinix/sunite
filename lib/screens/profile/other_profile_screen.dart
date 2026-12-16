@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/screens/profile/widgets/photo_dialog.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
 import 'package:sunite/widgets/empty_state.dart';
 
@@ -104,6 +105,10 @@ class _OtherProfileScreenState extends State<OtherProfileScreen> {
         onPressed: () => _copyEmail(profile),
         child: const Text('Contact by e-mail'),
       ),
+      // Nothing to show bigger if this user has no photo
+      onPhotoTap: profile.photoUrl == null
+          ? null
+          : () => showPhotoDialog(context, profile),
       onGroupTap: (group) {
         // TODO: open Group Detail once that screen exists
         ScaffoldMessenger.of(context)

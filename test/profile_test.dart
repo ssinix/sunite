@@ -10,7 +10,9 @@ import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/screens/profile/profile_screen.dart';
+import 'package:sunite/services/photo_service.dart';
 import 'package:sunite/services/settings_service.dart';
+import 'package:sunite/widgets/user_avatar.dart';
 
 import 'helpers/fake_profile_service.dart';
 
@@ -19,6 +21,25 @@ void useTallScreen(WidgetTester tester) {
   tester.view.physicalSize = const Size(1200, 3000);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+}
+
+// A 1x1 PNG, as PhotoService returns it
+const testPhoto =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ'
+    'AAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+// Gallery that always gives [photo], or fails
+class FakePhotoService implements PhotoService {
+  FakePhotoService({this.photo, this.error});
+
+  final String? photo;
+  final Object? error;
+
+  @override
+  Future<String?> pickPhoto() async {
+    if (error != null) throw error!;
+    return photo;
+  }
 }
 
 // The signed-in test user, as stored in users/{uid}
@@ -39,12 +60,14 @@ Future<void> pumpWithProfiles(
   Widget screen,
   FakeProfileService service, {
   AppUser user = const AppUser(uid: 'azra', email: 'azra.at@sabanciuniv.edu'),
+  PhotoService? photos,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => ProfileProvider(service)..setUser(user),
+          create: (_) => ProfileProvider(service, photos: photos)
+            ..setUser(user),
         ),
         ChangeNotifierProvider(
           create: (_) => SettingsProvider(SettingsService()),
@@ -256,6 +279,114 @@ void main() {
     expect(find.text('Profile saved'), findsNothing);
     expect(find.textContaining('Couldn\'t save your profile'), findsOneWidget);
     expect(find.text('Edit Profile'), findsOneWidget);
+  });
+
+  testWidgets('Edit Profile adds a photo and can remove it', (tester) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra();
+    await pumpWithProfiles(
+      tester,
+      const ProfileScreen(),
+      service,
+      photos: FakePhotoService(photo: testPhoto),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> editAndSave(String button) async {
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+    }
+
+    await editAndSave('Add photo');
+    expect(service.profileOf('azra')?.photoUrl, testPhoto);
+    final avatar = tester.widget<UserAvatar>(find.byType(UserAvatar));
+    expect(UserAvatar.photoOf(avatar.user), isA<MemoryImage>());
+
+    await editAndSave('Remove photo');
+    expect(service.profileOf('azra')?.photoUrl, isNull);
+  });
+
+  testWidgets('tapping the photo on My Profile adds one or shows it bigger', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra();
+    await pumpWithProfiles(
+      tester,
+      const ProfileScreen(),
+      service,
+      photos: FakePhotoService(photo: testPhoto),
+    );
+    await tester.pumpAndSettle();
+
+    // No photo yet: offers to add one, and saves it right away
+    await tester.tap(find.byType(UserAvatar));
+    await tester.pumpAndSettle();
+    expect(find.text('You don\'t have a profile photo yet'), findsOneWidget);
+    await tester.tap(find.text('Add photo'));
+    await tester.pumpAndSettle();
+    expect(service.profileOf('azra')?.photoUrl, testPhoto);
+    expect(service.profileOf('azra')?.skills, azra.skills);
+    expect(find.text('Profile photo saved'), findsOneWidget);
+
+    // With a photo: shows it bigger
+    await tester.tap(find.byType(UserAvatar));
+    await tester.pumpAndSettle();
+    final big = tester.widget<UserAvatar>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(UserAvatar),
+      ),
+    );
+    expect(big.radius, greaterThan(44));
+    expect(find.text('Change photo'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('another user\'s photo opens bigger without a change button', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    await pumpWithProfiles(
+      tester,
+      const OtherProfileScreen(userId: 'elif'),
+      FakeProfileService(
+        profiles: {
+          'elif': azra.copyWith(photoUrl: testPhoto),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(UserAvatar));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Change photo'), findsNothing);
+  });
+
+  testWidgets('Edit Profile shows a SnackBar if the photo is too large', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    await pumpWithProfiles(
+      tester,
+      const EditProfileScreen(profile: azra),
+      signedInAsAzra(),
+      photos: FakePhotoService(error: const PhotoTooLargeException()),
+    );
+    await tester.tap(find.text('Add photo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This photo is too large.'), findsOneWidget);
+    expect(find.text('Add photo'), findsOneWidget);
   });
 
   testWidgets('Edit Profile shows inline errors and no dialog when invalid', (
