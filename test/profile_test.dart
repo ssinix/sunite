@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/screens/profile/profile_screen.dart';
 import 'package:sunite/services/photo_service.dart';
+import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 
 import 'helpers/fake_profile_service.dart';
@@ -60,8 +63,16 @@ Future<void> pumpWithProfiles(
   PhotoService? photos,
 }) async {
   await tester.pumpWidget(
-    ChangeNotifierProvider(
-      create: (_) => ProfileProvider(service, photos: photos)..setUser(user),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => ProfileProvider(service, photos: photos)
+            ..setUser(user),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => SettingsProvider(SettingsService()),
+        ),
+      ],
       child: MaterialApp(home: screen),
     ),
   );
@@ -71,6 +82,8 @@ FakeProfileService signedInAsAzra() =>
     FakeProfileService(profiles: {'azra': azra});
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets(
     'My Profile shows the profile from Firestore and owner controls',
     (tester) async {
@@ -109,6 +122,22 @@ void main() {
     expect(find.text('Owner'), findsOneWidget);
     expect(find.text('CS412 study group'), findsOneWidget);
     expect(find.text('Member'), findsOneWidget);
+  });
+
+  testWidgets('Dark mode switch changes and saves the theme', (tester) async {
+    useTallScreen(tester);
+    await pumpWithProfiles(tester, const ProfileScreen(), signedInAsAzra());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Dark mode'));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(ProfileScreen));
+    expect(context.read<SettingsProvider>().isDarkMode, isTrue);
+    expect(find.text('Dark mode turned on'), findsOneWidget);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('themeMode'), 'dark');
   });
 
   testWidgets('My Profile shows a spinner while the profile loads', (
