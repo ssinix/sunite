@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
 import 'package:sunite/utils/app_spacing.dart';
@@ -42,6 +43,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } on ProfileException catch (error) {
       if (!mounted) return;
       showAppSnackBar(context, 'Couldn\'t create your profile. $error');
+    }
+  }
+
+  // Switches the theme at once and saves it for the next start
+  Future<void> _setDarkMode(bool isDark) async {
+    try {
+      await context.read<SettingsProvider>().setDarkMode(isDark);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        isDark ? 'Dark mode turned on' : 'Light mode turned on',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Couldn\'t save the theme setting');
     }
   }
 
@@ -187,6 +203,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
+
+        // Light/dark theme, saved with Shared Preferences
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.dark_mode_outlined),
+          title: const Text('Dark mode'),
+          value: context.watch<SettingsProvider>().isDarkMode,
+          onChanged: _setDarkMode,
+        ),
         TextButton.icon(
           onPressed: _confirmLogOut,
           icon: const Icon(Icons.logout),
