@@ -1,100 +1,75 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/models/post.dart';
+import 'package:sunite/providers/post_provider.dart';
+import 'package:sunite/screens/home/create_post.dart';
 import 'package:sunite/screens/home/person_post_detail.dart';
 import 'package:sunite/utils/app_spacing.dart';
+import 'package:sunite/widgets/empty_state.dart';
 
-
-
-
-
-enum HomePostType { group, person }
-
-class HomePost {
-  final HomePostType type;
-  final String category;
-  final String code;
-  final String title;
-  final List<String> tags;
-  final String? memberCount;
-  final String? author;
-  final String? term;
-  final String? description;
-
-  const HomePost({
-    required this.type,
-    required this.category,
-    required this.code,
-    required this.title,
-    required this.tags,
-    this.memberCount,
-    this.author,
-    this.term,
-    this.description,
-  });
-}
-
-const List<HomePost> sampleHomePosts = [
-  HomePost(
-    type: HomePostType.group,
-    category: 'Course Groups',
-    code: 'CS310',
-    title: 'CS310 app team needs 2 more',
-    tags: ['Flutter', 'Firebase'],
-    memberCount: '3/5',
-    description:
-    'Mobile app project for CS310. We meet twice a week and build in Flutter.',
-  ),
-  HomePost(
-    type: HomePostType.person,
-    category: 'Erasmus',
-    code: 'TU Delft',
-    term: 'Spring 2027',
-    title: 'Going to TU Delft in Spring, looking for flatmates',
-    tags: ['Flatmate', 'Travel buddy', 'Same courses'],
-    author: 'Elif Çamlıkaya · 3rd year · Computer Science',
-    description:
-    'Looking for 1–2 people to share a flat near campus and travel together on weekends.',
-  ),
-  HomePost(
-    type: HomePostType.group,
-    category: 'Startups & Projects',
-    code: 'MVP stage',
-    title: 'Campus food-waste app',
-    tags: ['Backend', 'Marketing'],
-    memberCount: '2/4',
-    description:
-    'An app that connects campus cafés with students to cut food waste.',
-  ),
-  HomePost(
-    type: HomePostType.person,
-    category: 'Course Groups',
-    code: 'PROJ201',
-    title: 'Looking for a PROJ201 group',
-    tags: ['Python', 'Reports'],
-    author: 'Mert Ali İlter · 2nd year · Computer Science',
-    description: 'I can take the Python part and help with the reports.',
-  ),
-];
-
-
-
-/// The scrolling list of post cards (goes inside Expanded on Home)
+/// The scrolling list of post cards (goes inside Expanded on Home).
+/// Reads the newest posts from PostProvider, which listens to Firestore.
 class HomeLatestPosts extends StatelessWidget {
   const HomeLatestPosts({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final posts = context.watch<PostProvider>();
+
+    if (posts.isLoadingLatest) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (posts.latestError != null) {
+      return EmptyState(
+        icon: Icons.cloud_off,
+        title: 'Posts could not load',
+        message: posts.latestError!,
+        buttonLabel: 'Try again',
+        onPressed: posts.retryLatest,
+      );
+    }
+    if (posts.latestPosts.isEmpty) {
+      return EmptyState(
+        icon: Icons.post_add,
+        title: 'No posts yet',
+        message: 'Be the first to post a group or look for one.',
+        buttonLabel: 'Create a post',
+        onPressed: () => openCreatePost(context),
+      );
+    }
+
+    return PostCardList(posts: posts.latestPosts);
+  }
+}
+
+/// Post cards with room at the bottom for the + button
+class PostCardList extends StatelessWidget {
+  const PostCardList({super.key, required this.posts});
+
+  final List<Post> posts;
+
+  @override
+  Widget build(BuildContext context) {
     return ListView.separated(
       padding: const EdgeInsets.only(bottom: 88), // room for the + button
-      itemCount: sampleHomePosts.length,
+      itemCount: posts.length,
       separatorBuilder: (context, index) =>
-      const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (context, index) =>
-          HomePostCard(post: sampleHomePosts[index]),
+          const SizedBox(height: AppSpacing.sm),
+      itemBuilder: (context, index) => HomePostCard(post: posts[index]),
     );
   }
 }
 
-
+/// Opens New Post like a form, from the bottom
+void openCreatePost(BuildContext context, {String? category}) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (context) => CreatePostScreen(initialCategory: category),
+    ),
+  );
+}
 
 /// Black "GROUP" badge or outlined "PERSON" badge
 class PostBadge extends StatelessWidget {
@@ -106,7 +81,7 @@ class PostBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding:
-      const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+          const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
       decoration: BoxDecoration(
         color: isGroup ? Colors.black : Colors.white,
         border: Border.all(color: Colors.black),
@@ -134,7 +109,7 @@ class PostTag extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding:
-      const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+          const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
       decoration: BoxDecoration(
         border: Border.all(color: Colors.grey.shade400),
         borderRadius: BorderRadius.circular(20),
@@ -144,19 +119,16 @@ class PostTag extends StatelessWidget {
   }
 }
 
-
-
 class HomePostCard extends StatelessWidget {
   const HomePostCard({super.key, required this.post});
 
-  final HomePost post;
-
+  final Post post;
 
   void _open(BuildContext context) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => PostDetailScreen(post: post),
+        builder: (context) => PostDetailScreen(postId: post.id),
       ),
     );
   }
@@ -164,11 +136,6 @@ class HomePostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final isGroup = post.type == HomePostType.group;
-
-
-    final authorParts = (post.author ?? '').split(' · ');
-    final shortAuthor = authorParts.take(2).join(' · ');
 
     return GestureDetector(
       onTap: () => _open(context),
@@ -182,23 +149,21 @@ class HomePostCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
             Row(
               children: [
-                PostBadge(isGroup: isGroup),
+                PostBadge(isGroup: post.isGroup),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    '${post.category} · ${post.code}',
-                    style: text.bodySmall?.copyWith(color: Colors.grey.shade600),
+                    post.categoryLine,
+                    style:
+                        text.bodySmall?.copyWith(color: Colors.grey.shade600),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-
-
             Text(
               post.title,
               style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -206,8 +171,6 @@ class HomePostCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: AppSpacing.sm),
-
-
             Row(
               children: [
                 Expanded(
@@ -215,31 +178,35 @@ class HomePostCard extends StatelessWidget {
                     spacing: AppSpacing.xs,
                     runSpacing: AppSpacing.xs,
                     children: [
-                      for (final tag in post.tags) PostTag(label: tag),
+                      for (final tag in post.lookingFor) PostTag(label: tag),
                     ],
                   ),
                 ),
-                if (post.memberCount != null) ...[
+                if (post.isGroup && post.capacity > 0) ...[
                   const Icon(Icons.group_outlined, size: 16),
                   const SizedBox(width: AppSpacing.xs),
                   Text(
-                    post.memberCount!,
+                    'max ${post.capacity}',
                     style:
-                    text.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+                        text.labelMedium?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ],
               ],
             ),
-
-
-            if (post.author != null) ...[
+            if (!post.isGroup && post.authorName.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
                   CircleAvatar(
                       radius: 10, backgroundColor: Colors.grey.shade300),
                   const SizedBox(width: AppSpacing.sm),
-                  Text(shortAuthor, style: text.bodySmall),
+                  Expanded(
+                    child: Text(
+                      post.authorName,
+                      style: text.bodySmall,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
             ],
