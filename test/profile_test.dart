@@ -283,6 +283,66 @@ void main() {
     expect(service.profileOf('azra')?.photoUrl, isNull);
   });
 
+  testWidgets('tapping the photo on My Profile adds one or shows it bigger', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra();
+    await pumpWithProfiles(
+      tester,
+      const ProfileScreen(),
+      service,
+      photos: FakePhotoService(photo: testPhoto),
+    );
+    await tester.pumpAndSettle();
+
+    // No photo yet: offers to add one, and saves it right away
+    await tester.tap(find.byType(UserAvatar));
+    await tester.pumpAndSettle();
+    expect(find.text('You don\'t have a profile photo yet'), findsOneWidget);
+    await tester.tap(find.text('Add photo'));
+    await tester.pumpAndSettle();
+    expect(service.profileOf('azra')?.photoUrl, testPhoto);
+    expect(service.profileOf('azra')?.skills, azra.skills);
+    expect(find.text('Profile photo saved'), findsOneWidget);
+
+    // With a photo: shows it bigger
+    await tester.tap(find.byType(UserAvatar));
+    await tester.pumpAndSettle();
+    final big = tester.widget<UserAvatar>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(UserAvatar),
+      ),
+    );
+    expect(big.radius, greaterThan(44));
+    expect(find.text('Change photo'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('another user\'s photo opens bigger without a change button', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    await pumpWithProfiles(
+      tester,
+      const OtherProfileScreen(userId: 'elif'),
+      FakeProfileService(
+        profiles: {
+          'elif': azra.copyWith(photoUrl: testPhoto),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(UserAvatar));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Change photo'), findsNothing);
+  });
+
   testWidgets('Edit Profile shows a SnackBar if the photo is too large', (
     tester,
   ) async {

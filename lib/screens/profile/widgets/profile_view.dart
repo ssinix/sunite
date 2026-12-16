@@ -13,10 +13,14 @@ class ProfileView extends StatelessWidget {
   final List<Widget> footer;
   final void Function(GroupMembership group) onGroupTap;
 
+  // Tapping the photo; null makes it not tappable
+  final VoidCallback? onPhotoTap;
+
   const ProfileView({
     super.key,
     required this.profile,
     required this.onGroupTap,
+    this.onPhotoTap,
     this.belowEmail,
     this.footer = const [],
   });
@@ -30,7 +34,17 @@ class ProfileView extends StatelessWidget {
       padding: AppSpacing.screenPadding,
       children: [
         // Avatar, name, e-mail and year
-        Center(child: UserAvatar(user: profile, radius: 44)),
+        Center(
+          child: Semantics(
+            button: onPhotoTap != null,
+            label: 'Profile photo',
+            child: InkWell(
+              onTap: onPhotoTap,
+              customBorder: const CircleBorder(),
+              child: UserAvatar(user: profile, radius: 44),
+            ),
+          ),
+        ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           profile.fullName,

@@ -4,6 +4,7 @@ import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
+import 'package:sunite/screens/profile/widgets/photo_dialog.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
 import 'package:sunite/utils/app_spacing.dart';
 import 'package:sunite/utils/snackbar_utils.dart';
@@ -34,6 +35,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
+  }
+
+  // Shows the photo bigger; "Add photo" or "Change photo" there opens the
+  // gallery, and the chosen photo is saved right away
+  Future<void> _openPhoto(UserProfile profile) async {
+    final provider = context.read<ProfileProvider>();
+    final edit = await showPhotoDialog(context, profile, canEdit: true);
+    if (!edit) return;
+
+    try {
+      final photo = await provider.pickPhoto();
+      if (photo == null) return;
+      await provider.save(profile.copyWith(photoUrl: photo));
+      if (!mounted) return;
+      showAppSnackBar(context, 'Profile photo saved');
+    } on ProfileException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Couldn\'t save your photo. $error');
+    }
   }
 
   Future<void> _createMissingProfile(ProfileProvider provider) async {
@@ -162,6 +182,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             )
           : null,
       onGroupTap: (group) => _comingSoon('Group Detail'),
+      onPhotoTap: () => _openPhoto(profile),
       footer: [
         const SizedBox(height: AppSpacing.sm),
         Row(

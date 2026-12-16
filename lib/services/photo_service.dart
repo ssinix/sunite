@@ -17,8 +17,8 @@ class PhotoService {
   Future<String?> pickPhoto() async {
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
-      maxWidth: 256,
-      maxHeight: 256,
+      maxWidth: 512,
+      maxHeight: 512,
       imageQuality: 75,
     );
     if (file == null) return null;
