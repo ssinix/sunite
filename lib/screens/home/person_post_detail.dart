@@ -29,13 +29,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     _ => 'Stage',
   };
 
+  ColorScheme get _colors => Theme.of(context).colorScheme;
+
   Widget _sectionTitle(String label) {
     return Text(
       label,
       style: Theme.of(context).textTheme.labelMedium?.copyWith(
         fontWeight: FontWeight.w700,
         letterSpacing: 1,
-        color: Colors.grey.shade700,
+        color: _colors.onSurfaceVariant,
       ),
     );
   }
@@ -47,7 +49,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       child: Row(
         children: [
           Text(label,
-              style: text.bodyMedium?.copyWith(color: Colors.grey.shade700)),
+              style: text.bodyMedium?.copyWith(color: _colors.onSurfaceVariant)),
           const Spacer(),
           Text(value,
               style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
@@ -56,9 +58,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  ButtonStyle get _blackButton => ElevatedButton.styleFrom(
-    backgroundColor: Colors.black,
-    foregroundColor: Colors.white,
+  ButtonStyle get _filledButton => ElevatedButton.styleFrom(
+    backgroundColor: _colors.onSurface,
+    foregroundColor: _colors.surface,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
   );
 
@@ -91,7 +93,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Widget _bottomButton() {
     if (!_isGroup) {
       return ElevatedButton(
-        style: _blackButton,
+        style: _filledButton,
         onPressed: () {
           // TODO: open 12. Other User's Profile
         },
@@ -111,7 +113,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (_requested) {
       return OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.black,
+          foregroundColor: _colors.onSurface,
           shape:
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
@@ -123,7 +125,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
 
     return ElevatedButton(
-      style: _blackButton,
+      style: _filledButton,
       onPressed: _confirmJoin,
       child: const Text('Request to Join'),
     );
@@ -157,13 +159,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               child: Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
+                  border: Border.all(color: _colors.outlineVariant),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
                     CircleAvatar(
-                        radius: 22, backgroundColor: Colors.grey.shade300),
+                        radius: 22, backgroundColor: _colors.surfaceContainerHighest),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Column(
@@ -177,7 +179,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           Text(
                             authorInfo,
                             style: text.bodySmall
-                                ?.copyWith(color: Colors.grey.shade600),
+                                ?.copyWith(color: _colors.onSurfaceVariant),
                           ),
                         ],
                       ),
@@ -196,7 +198,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               const SizedBox(width: AppSpacing.sm),
               Text(
                 post.category,
-                style: text.bodySmall?.copyWith(color: Colors.grey.shade600),
+                style: text.bodySmall?.copyWith(color: _colors.onSurfaceVariant),
               ),
             ],
           ),
@@ -222,8 +224,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               child: LinearProgressIndicator(
                 value: _members / _maxMembers,
                 minHeight: 6,
-                backgroundColor: Colors.grey.shade300,
-                color: Colors.black,
+                backgroundColor: _colors.surfaceContainerHighest,
+                color: _colors.onSurface,
               ),
             ),
           ],
