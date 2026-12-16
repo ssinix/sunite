@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
 import 'package:sunite/utils/app_spacing.dart';
+import 'package:sunite/utils/snackbar_utils.dart';
 import 'package:sunite/screens/profile/my_posts_screen.dart';
+import 'package:sunite/widgets/empty_state.dart';
 
 // 11. My Profile: the user's own profile as others see it, plus the
 // owner-only controls (Edit Profile, My Posts, Log Out)
@@ -17,21 +20,28 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  // Sample data until profiles come from the backend
-  UserProfile _profile = SampleProfiles.currentUser;
-
-  // Opens Edit Profile and shows the saved changes when it returns
-  Future<void> _openEditProfile() async {
-    final updated = await Navigator.push<UserProfile>(
+  // Opens Edit Profile for the loaded profile
+  Future<void> _openEditProfile(
+    UserProfile profile, {
+    bool isFirstTimeSetup = false,
+  }) async {
+    await Navigator.push<UserProfile>(
       context,
       MaterialPageRoute(
-        builder: (context) => EditProfileScreen(profile: _profile),
+        builder: (context) => EditProfileScreen(
+          profile: profile,
+          isFirstTimeSetup: isFirstTimeSetup,
+        ),
       ),
     );
-    if (updated != null) {
-      setState(() {
-        _profile = updated;
-      });
+  }
+
+  Future<void> _createMissingProfile(ProfileProvider provider) async {
+    try {
+      await provider.createMissingProfile();
+    } on ProfileException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Couldn\'t create your profile. $error');
     }
   }
 
@@ -76,53 +86,114 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    // Rebuilds whenever the profile in Firestore changes
+    final provider = context.watch<ProfileProvider>();
+    final profile = provider.profile;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profile'),
         actions: [
-          IconButton(
-            tooltip: 'Edit Profile',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: _openEditProfile,
-          ),
+          if (profile != null)
+            IconButton(
+              tooltip: 'Edit Profile',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _openEditProfile(profile),
+            ),
         ],
       ),
-      body: ProfileView(
-        profile: _profile,
-        onGroupTap: (group) => _comingSoon('Group Detail'),
-        footer: [
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _openEditProfile,
-                  child: const Text('Edit Profile'),
+      body: _buildBody(provider),
+    );
+  }
+
+  // Loading, error, empty or the profile itself
+  Widget _buildBody(ProfileProvider provider) {
+    // Login is shown instead of this screen when nobody is signed in
+    if (provider.isLoading || !provider.isSignedIn) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (provider.error != null) {
+      return EmptyState(
+        icon: Icons.error_outline,
+        title: 'Couldn\'t load your profile',
+        message: provider.error!,
+        buttonLabel: 'Try again',
+        onPressed: provider.retry,
+      );
+    }
+
+    final profile = provider.profile;
+    if (profile == null) {
+      // Sign up creates users/{uid}; if that failed, create it here
+      return EmptyState(
+        icon: Icons.person_add_alt,
+        title: 'Set up your profile',
+        message: 'Your profile hasn\'t been created yet.',
+        buttonLabel: 'Create profile',
+        onPressed: () => _createMissingProfile(provider),
+      );
+    }
+
+    return _buildProfile(profile, needsSetup: provider.needsSetup);
+  }
+
+  Widget _buildProfile(UserProfile profile, {required bool needsSetup}) {
+    final colors = Theme.of(context).colorScheme;
+
+    return ProfileView(
+      profile: profile,
+      // First-time setup: shown until year and majors are filled in
+      belowEmail: needsSetup
+          ? Card(
+              child: ListTile(
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Complete your profile'),
+                subtitle: const Text(
+                  'Add your year, majors and skills so other students '
+                  'know who you are.',
+                ),
+                trailing: FilledButton(
+                  onPressed: () =>
+                      _openEditProfile(profile, isFirstTimeSetup: true),
+                  child: const Text('Set up'),
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const MyPostsScreen()),
+            )
+          : null,
+      onGroupTap: (group) => _comingSoon('Group Detail'),
+      footer: [
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _openEditProfile(profile),
+                child: const Text('Edit Profile'),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const MyPostsScreen(),
                   ),
-                  child: const Text('My Posts'),
                 ),
+                child: const Text('My Posts'),
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextButton.icon(
-            onPressed: _confirmLogOut,
-            icon: const Icon(Icons.logout),
-            label: const Text('Log Out'),
-            style: TextButton.styleFrom(foregroundColor: colors.error),
-          ),
-        ],
-      ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TextButton.icon(
+          onPressed: _confirmLogOut,
+          icon: const Icon(Icons.logout),
+          label: const Text('Log Out'),
+          style: TextButton.styleFrom(foregroundColor: colors.error),
+        ),
+      ],
     );
   }
 }

@@ -1,23 +1,55 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
+import 'package:sunite/widgets/empty_state.dart';
 
 // 12. Other User's Profile: same layout as My Profile, without the
 // owner-only controls. The SU e-mail is how students contact each other.
 //
-// Open it with:
+// Open it with the user's ID, and the profile is loaded from Firestore:
 //   Navigator.push(context, MaterialPageRoute(
-//     builder: (context) => OtherProfileScreen(profile: someProfile)));
-class OtherProfileScreen extends StatelessWidget {
-  final UserProfile profile;
+//     builder: (context) => OtherProfileScreen(userId: post.authorId)));
+//
+// Passing a profile instead also works. If it has a uid, the latest
+// version is still loaded from Firestore; if not (sample data), it is
+// shown as it is.
+class OtherProfileScreen extends StatefulWidget {
+  final String? userId;
+  final UserProfile? profile;
 
-  const OtherProfileScreen({super.key, required this.profile});
+  const OtherProfileScreen({super.key, this.userId, this.profile})
+    : assert(userId != null || profile != null);
+
+  @override
+  State<OtherProfileScreen> createState() => _OtherProfileScreenState();
+}
+
+class _OtherProfileScreenState extends State<OtherProfileScreen> {
+  // Live users/{uid} updates; null when showing a profile without a uid
+  Stream<UserProfile?>? _profileStream;
+
+  String get _uid => widget.userId ?? widget.profile?.uid ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    _startLoading();
+  }
+
+  void _startLoading() {
+    if (_uid.isEmpty) return;
+    _profileStream = context.read<ProfileProvider>().watchUser(_uid);
+  }
 
   // No in-app chat or mail package yet, so copy the address for the user
-  Future<void> _copyEmail(BuildContext context) async {
+  Future<void> _copyEmail(UserProfile profile) async {
     await Clipboard.setData(ClipboardData(text: profile.email));
-    if (!context.mounted) return;
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -27,23 +59,59 @@ class OtherProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final stream = _profileStream;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
-      body: ProfileView(
-        profile: profile,
-        belowEmail: OutlinedButton(
-          onPressed: () => _copyEmail(context),
-          child: const Text('Contact by e-mail'),
-        ),
-        onGroupTap: (group) {
-          // TODO: open Group Detail once that screen exists
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              const SnackBar(content: Text('Group Detail coming soon')),
-            );
-        },
+      body: stream == null
+          ? _buildProfile(widget.profile!)
+          : StreamBuilder<UserProfile?>(
+              stream: stream,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return EmptyState(
+                    icon: Icons.error_outline,
+                    title: 'Couldn\'t load this profile',
+                    message: 'Check your connection and try again.',
+                    buttonLabel: 'Try again',
+                    onPressed: () => setState(_startLoading),
+                  );
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final profile = snapshot.data;
+                if (profile == null) {
+                  return EmptyState(
+                    icon: Icons.person_off_outlined,
+                    title: 'Profile not found',
+                    message: 'This student hasn\'t set up a profile yet.',
+                    buttonLabel: 'Go back',
+                    onPressed: () => Navigator.pop(context),
+                  );
+                }
+                return _buildProfile(profile);
+              },
+            ),
+    );
+  }
+
+  Widget _buildProfile(UserProfile profile) {
+    return ProfileView(
+      profile: profile,
+      belowEmail: OutlinedButton(
+        onPressed: () => _copyEmail(profile),
+        child: const Text('Contact by e-mail'),
       ),
+      onGroupTap: (group) {
+        // TODO: open Group Detail once that screen exists
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Group Detail coming soon')),
+          );
+      },
     );
   }
 }
