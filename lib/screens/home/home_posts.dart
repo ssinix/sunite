@@ -96,7 +96,7 @@ class HomeLatestPosts extends StatelessWidget {
 
 
 
-/// Black "GROUP" badge or outlined "PERSON" badge
+/// Filled "GROUP" badge or outlined "PERSON" badge
 class PostBadge extends StatelessWidget {
   const PostBadge({super.key, required this.isGroup});
 
@@ -104,12 +104,14 @@ class PostBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return Container(
       padding:
       const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
       decoration: BoxDecoration(
-        color: isGroup ? Colors.black : Colors.white,
-        border: Border.all(color: Colors.black),
+        color: isGroup ? colors.onSurface : null,
+        border: Border.all(color: colors.onSurface),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
@@ -117,7 +119,7 @@ class PostBadge extends StatelessWidget {
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w800,
-          color: isGroup ? Colors.white : Colors.black,
+          color: isGroup ? colors.surface : colors.onSurface,
         ),
       ),
     );
@@ -136,7 +138,7 @@ class PostTag extends StatelessWidget {
       padding:
       const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade400),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(label, style: const TextStyle(fontSize: 11)),
@@ -164,6 +166,7 @@ class HomePostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
     final isGroup = post.type == HomePostType.group;
 
 
@@ -175,8 +178,8 @@ class HomePostCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: Colors.grey.shade300),
+          color: colors.surfaceContainerLow,
+          border: Border.all(color: colors.outlineVariant),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -190,7 +193,7 @@ class HomePostCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '${post.category} · ${post.code}',
-                    style: text.bodySmall?.copyWith(color: Colors.grey.shade600),
+                    style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -237,9 +240,15 @@ class HomePostCard extends StatelessWidget {
               Row(
                 children: [
                   CircleAvatar(
-                      radius: 10, backgroundColor: Colors.grey.shade300),
+                      radius: 10, backgroundColor: colors.surfaceContainerHighest),
                   const SizedBox(width: AppSpacing.sm),
-                  Text(shortAuthor, style: text.bodySmall),
+                  Flexible(
+                    child: Text(
+                      shortAuthor,
+                      style: text.bodySmall,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
             ],

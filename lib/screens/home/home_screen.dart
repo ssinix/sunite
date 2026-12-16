@@ -35,7 +35,7 @@ class HomeScreen extends StatelessWidget {
               firstName.isEmpty
                   ? 'Hi, what are you looking for?'
                   : 'Hi $firstName, what are you looking for?',
-              style: text.bodyLarge?.copyWith(color: Colors.grey.shade700),
+              style: text.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: AppSpacing.md),
 
@@ -49,7 +49,7 @@ class HomeScreen extends StatelessWidget {
               style: text.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1,
-                color: Colors.grey.shade600,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),

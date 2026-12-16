@@ -300,7 +300,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         Text(
                           'Group posts only',
                           style: text.bodySmall
-                              ?.copyWith(color: Colors.grey.shade600),
+                              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -330,7 +330,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             else
               Text(
                 'Capacity hidden: person post',
-                style: text.bodySmall?.copyWith(color: Colors.grey.shade600),
+                style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             const SizedBox(height: AppSpacing.md),
 
@@ -363,8 +363,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             height: 48,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
+                backgroundColor: Theme.of(context).colorScheme.onSurface,
+                foregroundColor: Theme.of(context).colorScheme.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),

@@ -23,7 +23,7 @@ class BoardScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.construction, size: 64, color: Colors.grey.shade400),
+              Icon(Icons.construction, size: 64, color: Theme.of(context).colorScheme.outline),
               const SizedBox(height: AppSpacing.md),
               Text(
                 '$title board',
@@ -33,7 +33,7 @@ class BoardScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 'Coming soon',
-                style: text.bodyLarge?.copyWith(color: Colors.grey.shade600),
+                style: text.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: AppSpacing.lg),
               OutlinedButton.icon(
