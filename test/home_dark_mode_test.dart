@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sunite/models/post.dart';
 import 'package:sunite/screens/home/home_posts.dart';
 import 'package:sunite/utils/app_theme.dart';
+
+import 'helpers/fake_post_service.dart';
 
 void main() {
   testWidgets('post cards follow the light and dark theme', (tester) async {
@@ -9,7 +12,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
-          home: Scaffold(body: HomePostCard(post: sampleHomePosts.first)),
+          home: Scaffold(body: HomePostCard(post: testPost())),
         ),
       );
       await tester.pumpAndSettle();
@@ -35,16 +38,16 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
           body: HomePostCard(
-            post: HomePost(
-              type: HomePostType.person,
+            post: testPost(
+              type: PostType.person,
               category: 'Erasmus',
-              code: 'TU Delft',
+              categoryField: 'TU Delft',
               title: 'Looking for flatmates',
-              tags: ['Flatmate'],
-              author: 'A Very Long Student Name That Goes On · 3rd year',
+              lookingFor: const ['Flatmate'],
+              authorName: 'A Very Long Student Name That Goes On · 3rd year',
             ),
           ),
         ),

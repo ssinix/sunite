@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
-import 'package:sunite/screens/home/create_post.dart';
 import 'package:sunite/screens/home/home_categories.dart';
 import 'package:sunite/screens/home/home_posts.dart';
 import 'package:sunite/utils/app_spacing.dart';
@@ -13,7 +12,6 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-
     // First name from the signed-in user's profile; empty while it loads
     final fullName = context.watch<ProfileProvider>().profile?.fullName ?? '';
     final firstName = fullName.split(' ').first;
@@ -65,13 +63,7 @@ class HomeScreen extends StatelessWidget {
 
       // + button -> New Post (in create_post.dart)
       floatingActionButton: FloatingActionButton(
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            fullscreenDialog: true, // opens like a form, from the bottom
-            builder: (context) => const CreatePostScreen(),
-          ),
-        ),
+        onPressed: () => openCreatePost(context),
         child: const Icon(Icons.add),
       ),
     );

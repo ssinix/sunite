@@ -1,44 +1,226 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/models/post.dart';
+import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/screens/home/home_posts.dart';
 import 'package:sunite/utils/app_spacing.dart';
 
-
+// 7. Post Detail: loads the post, its author and (for a group post) the
+// current member count from Firestore through PostProvider.
 class PostDetailScreen extends StatefulWidget {
-  const PostDetailScreen({super.key, required this.post});
+  const PostDetailScreen({super.key, required this.postId});
 
-  final HomePost post;
+  final String postId;
 
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
+  late final Stream<Post?> _post;
+  late final Stream<int?> _members;
+  Future<PostAuthor?>? _author;
+  String? _authorId;
   bool _requested = false;
 
-  HomePost get post => widget.post;
-  bool get _isGroup => post.type == HomePostType.group;
+  @override
+  void initState() {
+    super.initState();
+    final posts = context.read<PostProvider>();
+    _post = posts.watchPost(widget.postId);
+    _members = posts.memberCount(widget.postId);
+  }
 
-  int get _members => int.parse(post.memberCount!.split('/').first);
-  int get _maxMembers => int.parse(post.memberCount!.split('/').last);
-  bool get _isFull => _members >= _maxMembers;
+  // Loads the author once, the first time the post arrives
+  Future<PostAuthor?> _authorFor(Post post) {
+    if (_author == null || _authorId != post.authorId) {
+      _authorId = post.authorId;
+      _author = context.read<PostProvider>().getAuthor(post.authorId);
+    }
+    return _author!;
+  }
 
-  String get _codeLabel => switch (post.category) {
-    'Course Groups' => 'Course code',
-    'Erasmus' => 'School',
-    'Events' => 'Event',
-    _ => 'Stage',
-  };
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Post?>(
+      stream: _post,
+      builder: (context, snapshot) {
+        final post = snapshot.data;
+        final title = post == null ? 'Post' : (post.isGroup ? 'Group' : 'Post');
 
-  ColorScheme get _colors => Theme.of(context).colorScheme;
+        Widget body;
+        if (snapshot.hasError) {
+          body = const _Message(
+            icon: Icons.cloud_off,
+            text: 'This post could not load. Check your connection and try again.',
+          );
+        } else if (snapshot.connectionState == ConnectionState.waiting) {
+          body = const Center(child: CircularProgressIndicator());
+        } else if (post == null) {
+          body = const _Message(
+            icon: Icons.delete_outline,
+            text: 'This post was deleted.',
+          );
+        } else {
+          body = _details(context, post);
+        }
+
+        return Scaffold(
+          appBar: AppBar(title: Text(title), centerTitle: true),
+          body: body,
+          bottomNavigationBar: post == null
+              ? null
+              : SafeArea(
+                  child: Padding(
+                    padding: AppSpacing.screenPadding,
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: StreamBuilder<int?>(
+                        stream: _members,
+                        builder: (context, members) =>
+                            _bottomButton(post, members.data),
+                      ),
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _details(BuildContext context, Post post) {
+    final text = Theme.of(context).textTheme;
+
+    return ListView(
+      padding: AppSpacing.screenPadding,
+      children: [
+        _authorCard(post),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            PostBadge(isGroup: post.isGroup),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              post.category,
+              style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          post.title,
+          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (post.categoryField.isNotEmpty)
+          _infoRow(post.categoryFieldLabel, post.categoryField),
+        if (post.categoryExtra.isNotEmpty)
+          _infoRow(post.categoryExtraLabel, post.categoryExtra),
+        if (post.isGroup)
+          StreamBuilder<int?>(
+            stream: _members,
+            builder: (context, snapshot) =>
+                _capacity(post.capacity, snapshot.data ?? 1),
+          ),
+        const SizedBox(height: AppSpacing.lg),
+        _sectionTitle('DESCRIPTION'),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          post.description.isEmpty ? 'No description yet.' : post.description,
+          style: text.bodyMedium,
+        ),
+        if (post.lookingFor.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _sectionTitle('LOOKING FOR'),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [for (final tag in post.lookingFor) PostTag(label: tag)],
+          ),
+        ],
+      ],
+    );
+  }
+
+  // Author name from the post; year and major from users/{uid}
+  Widget _authorCard(Post post) {
+    final text = Theme.of(context).textTheme;
+    return FutureBuilder<PostAuthor?>(
+      future: _authorFor(post),
+      builder: (context, snapshot) {
+        final author = snapshot.data;
+        final name = author != null && author.name.isNotEmpty
+            ? author.name
+            : (post.authorName.isEmpty ? 'SUnite student' : post.authorName);
+        final details = snapshot.connectionState == ConnectionState.waiting
+            ? 'Loading profile…'
+            : (author?.details.isNotEmpty ?? false)
+                ? author!.details
+                : (post.isGroup ? 'Group owner' : 'Looking for a group');
+
+        return Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(radius: 22, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style:
+                          text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      details,
+                      style:
+                          text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _capacity(int capacity, int members) {
+    final max = capacity < 1 ? 1 : capacity;
+    return Column(
+      children: [
+        _infoRow('Capacity', '$members/$max members'),
+        const SizedBox(height: AppSpacing.xs),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: (members / max).clamp(0, 1).toDouble(),
+            minHeight: 6,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _sectionTitle(String label) {
     return Text(
       label,
       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1,
-        color: _colors.onSurfaceVariant,
-      ),
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
     );
   }
 
@@ -49,7 +231,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       child: Row(
         children: [
           Text(label,
-              style: text.bodyMedium?.copyWith(color: _colors.onSurfaceVariant)),
+              style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const Spacer(),
           Text(value,
               style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
@@ -59,19 +241,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   ButtonStyle get _filledButton => ElevatedButton.styleFrom(
-    backgroundColor: _colors.onSurface,
-    foregroundColor: _colors.surface,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-  );
+        backgroundColor: Theme.of(context).colorScheme.onSurface,
+        foregroundColor: Theme.of(context).colorScheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      );
 
-  void _confirmJoin() {
+  // TODO(Azra): send a real join request through GroupProvider
+  void _confirmJoin(Post post) {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Request to join?'),
         content: Text(
           'Send a join request to "${post.title}"? '
-              'The owner will see your profile and can accept or decline.',
+          'The owner will see your profile and can accept or decline.',
         ),
         actions: [
           TextButton(
@@ -90,32 +273,27 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  Widget _bottomButton() {
-    if (!_isGroup) {
+  Widget _bottomButton(Post post, int? members) {
+    if (!post.isGroup) {
       return ElevatedButton(
         style: _filledButton,
         onPressed: () {
-          // TODO: open 12. Other User's Profile
+          // TODO(Ece): open 12. Other User's Profile for post.authorId
         },
         child: const Text('View Profile'),
       );
     }
 
-
-    if (_isFull) {
-      return const ElevatedButton(
-        onPressed: null,
-        child: Text('Group full'),
-      );
+    if (post.capacity > 0 && (members ?? 1) >= post.capacity) {
+      return const ElevatedButton(onPressed: null, child: Text('Group full'));
     }
-
 
     if (_requested) {
       return OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          foregroundColor: _colors.onSurface,
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
           shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
         onPressed: null,
         icon: const Icon(Icons.schedule),
@@ -123,141 +301,40 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
     }
 
-
     return ElevatedButton(
       style: _filledButton,
-      onPressed: _confirmJoin,
+      onPressed: () => _confirmJoin(post),
       child: const Text('Request to Join'),
     );
   }
+}
 
+// A full-screen message for an error or a deleted post
+class _Message extends StatelessWidget {
+  const _Message({required this.icon, required this.text});
 
+  final IconData icon;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-
-
-    final authorParts = (post.author ?? 'Unknown').split(' · ');
-    final authorName = authorParts.first;
-    final authorInfo = authorParts.skip(1).join(' · ');
-
-    return Scaffold(
-
-      appBar: AppBar(
-        title: Text(_isGroup ? 'Group' : 'Post'),
-        centerTitle: true,
-      ),
-      body: ListView(
+    return Center(
+      child: Padding(
         padding: AppSpacing.screenPadding,
-        children: [
-
-          if (!_isGroup) ...[
-            GestureDetector(
-              onTap: () {
-              },
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  border: Border.all(color: _colors.outlineVariant),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                        radius: 22, backgroundColor: _colors.surfaceContainerHighest),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            authorName,
-                            style: text.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          Text(
-                            authorInfo,
-                            style: text.bodySmall
-                                ?.copyWith(color: _colors.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
             const SizedBox(height: AppSpacing.md),
-          ],
-
-
-          Row(
-            children: [
-              PostBadge(isGroup: _isGroup),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                post.category,
-                style: text.bodySmall?.copyWith(color: _colors.onSurfaceVariant),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-
-
-          Text(
-            post.title,
-            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-
-          _infoRow(_codeLabel, post.code),
-          if (post.term != null) _infoRow('Term', post.term!),
-
-
-          if (_isGroup) ...[
-            _infoRow('Capacity', '$_members/$_maxMembers members'),
-            const SizedBox(height: AppSpacing.xs),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: _members / _maxMembers,
-                minHeight: 6,
-                backgroundColor: _colors.surfaceContainerHighest,
-                color: _colors.onSurface,
-              ),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
-          const SizedBox(height: AppSpacing.lg),
-
-
-          _sectionTitle('DESCRIPTION'),
-          const SizedBox(height: AppSpacing.sm),
-          Text(post.description ?? 'No description yet.',
-              style: text.bodyMedium),
-          const SizedBox(height: AppSpacing.lg),
-          _sectionTitle('LOOKING FOR'),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (final tag in post.tags) PostTag(label: tag),
-            ],
-          ),
-          // TODO (group posts): OWNER and MEMBERS lists, once there is member data
-        ],
-      ),
-
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: AppSpacing.screenPadding,
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: _bottomButton(),
-          ),
         ),
       ),
     );

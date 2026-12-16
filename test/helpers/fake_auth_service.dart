@@ -8,12 +8,15 @@ import 'package:sunite/main.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
+
+import 'fake_post_service.dart';
 
 // Fake Firebase Auth for widget tests
 class FakeAuthService implements AuthService {
@@ -117,6 +120,8 @@ Future<FakeAuthService> pumpApp(
   WidgetTester tester, {
   AppUser? signedInUser,
   FakeUserService? users,
+  FakePostService? posts,
+  FakeBoardFilterService? boardFilter,
 }) async {
   final service = FakeAuthService(signedInUser: signedInUser);
   final userService = users ?? FakeUserService();
@@ -135,6 +140,12 @@ Future<FakeAuthService> pumpApp(
         ),
         ChangeNotifierProvider(
           create: (_) => SettingsProvider(SettingsService()),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => PostProvider(
+            posts ?? FakePostService(),
+            boardFilter ?? FakeBoardFilterService(),
+          ),
         ),
       ],
       child: const SUniteApp(),
