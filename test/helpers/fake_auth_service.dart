@@ -9,8 +9,10 @@ import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
 
 // Fake Firebase Auth for widget tests
@@ -130,6 +132,9 @@ Future<FakeAuthService> pumpApp(
         ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
           create: (_) => ProfileProvider(userService),
           update: (_, auth, profiles) => profiles!..setUser(auth.user),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => SettingsProvider(SettingsService()),
         ),
       ],
       child: const SUniteApp(),
