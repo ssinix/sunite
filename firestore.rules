@@ -84,7 +84,10 @@ service cloud.firestore {
             && request.resource.data.ownerId == resource.data.ownerId
             && fitsCapacity());
 
-      allow delete: if isUser(resource.data.ownerId);
+      // Deleting a post also deletes the group with the same ID. A person
+      // post has no group, so deleting one that doesn't exist is allowed.
+      allow delete: if signedIn()
+        && (resource == null || isUser(resource.data.ownerId));
     }
 
     // joinRequests/{groupId}_{userId}: JoinRequest
