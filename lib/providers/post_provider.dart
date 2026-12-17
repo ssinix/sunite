@@ -53,6 +53,9 @@ class PostProvider extends ChangeNotifier {
     }
   }
 
+  // A user's own posts, newest first (counted on the profile screens)
+  Stream<List<Post>> postsBy(String uid) => _service.postsBy(uid);
+
   // Post Detail reads these straight from Firestore
   Stream<Post?> watchPost(String id) => _service.watchPost(id);
   Stream<int?> memberCount(String postId) => _service.memberCount(postId);

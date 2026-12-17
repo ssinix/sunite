@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/my_groups/my_groups_screen.dart';
 
 import 'helpers/fake_auth_service.dart';
 import 'helpers/fake_group_service.dart';
+import 'helpers/fake_post_service.dart';
 
 // Use a tall phone-sized screen so whole screens are built
 void useTallScreen(WidgetTester tester) {
@@ -37,6 +39,11 @@ Future<void> pumpMyGroups(
                 ..setUser(azra),
         ),
         ChangeNotifierProvider(create: (_) => ProfileProvider(users)),
+        // Profiles opened from a group show the person's post count
+        ChangeNotifierProvider(
+          create: (_) =>
+              PostProvider(FakePostService(), FakeBoardFilterService()),
+        ),
       ],
       child: MaterialApp(
         home: MyGroupsScreen(onBrowseBoards: onBrowseBoards ?? () {}),

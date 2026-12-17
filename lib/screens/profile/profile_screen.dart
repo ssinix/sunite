@@ -4,6 +4,7 @@ import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
+import 'package:sunite/screens/group_detail/group_detail_screen.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/widgets/photo_dialog.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
@@ -13,7 +14,8 @@ import 'package:sunite/screens/profile/my_posts_screen.dart';
 import 'package:sunite/widgets/empty_state.dart';
 
 // 11. My Profile: the user's own profile as others see it, plus the
-// owner-only controls (Edit Profile, My Posts, Log Out)
+// owner-only controls: the gear (Edit Profile, photo, dark mode),
+// My Posts and Log Out
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -22,6 +24,13 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  void _openMyPosts() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const MyPostsScreen()),
+    );
+  }
+
   // Opens Edit Profile for the loaded profile
   Future<void> _openEditProfile(
     UserProfile profile, {
@@ -41,10 +50,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Shows the photo bigger; "Add photo" or "Change photo" there opens the
   // gallery, and the chosen photo is saved right away
   Future<void> _openPhoto(UserProfile profile) async {
-    final provider = context.read<ProfileProvider>();
     final edit = await showPhotoDialog(context, profile, canEdit: true);
-    if (!edit) return;
+    if (edit) await _changePhoto(profile);
+  }
 
+  // Opens the gallery and saves the chosen photo right away
+  Future<void> _changePhoto(UserProfile profile) async {
+    final provider = context.read<ProfileProvider>();
     try {
       final photo = await provider.pickPhoto();
       if (photo == null) return;
@@ -81,11 +93,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // TODO: replace with navigation once these screens exist
-  void _comingSoon(String screenName) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$screenName coming soon')));
+  void _openGroup(GroupMembership group) {
+    if (group.groupId.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => GroupDetailScreen(groupId: group.groupId),
+      ),
+    );
   }
 
   Future<void> _confirmLogOut() async {
@@ -120,6 +134,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ..showSnackBar(const SnackBar(content: Text('You have been logged out')));
   }
 
+  // The gear: Edit Profile, Change photo and the light/dark theme
+  void _openSettings(UserProfile profile) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Edit Profile'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openEditProfile(profile);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text(
+                profile.photoUrl == null ? 'Add photo' : 'Change photo',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _changePhoto(profile);
+              },
+            ),
+            // Light/dark theme, saved with Shared Preferences
+            SwitchListTile(
+              secondary: const Icon(Icons.dark_mode_outlined),
+              title: const Text('Dark mode'),
+              value: sheetContext.watch<SettingsProvider>().isDarkMode,
+              onChanged: _setDarkMode,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Rebuilds whenever the profile in Firestore changes
@@ -132,9 +189,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: [
           if (profile != null)
             IconButton(
-              tooltip: 'Edit Profile',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => _openEditProfile(profile),
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => _openSettings(profile),
             ),
         ],
       ),
@@ -180,7 +237,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return ProfileView(
       profile: profile,
       // First-time setup: shown until year and majors are filled in
-      belowEmail: needsSetup
+      belowHeader: needsSetup
           ? Card(
               child: ListTile(
                 leading: const Icon(Icons.edit_note),
@@ -197,47 +254,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             )
           : null,
-      onGroupTap: (group) => _comingSoon('Group Detail'),
+      onGroupTap: _openGroup,
       onPhotoTap: () => _openPhoto(profile),
+      onPostsTap: _openMyPosts,
       footer: [
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => _openEditProfile(profile),
-                child: const Text('Edit Profile'),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const MyPostsScreen(),
-                  ),
-                ),
-                child: const Text('My Posts'),
-              ),
-            ),
-          ],
+        const SizedBox(height: AppSpacing.md),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            leading: const Icon(Icons.article_outlined),
+            title: const Text('My Posts'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openMyPosts,
+          ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-
-        // Light/dark theme, saved with Shared Preferences
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.dark_mode_outlined),
-          title: const Text('Dark mode'),
-          value: context.watch<SettingsProvider>().isDarkMode,
-          onChanged: _setDarkMode,
-        ),
-        TextButton.icon(
-          onPressed: _confirmLogOut,
-          icon: const Icon(Icons.logout),
-          label: const Text('Log Out'),
-          style: TextButton.styleFrom(foregroundColor: colors.error),
+        const SizedBox(height: AppSpacing.lg),
+        Center(
+          child: TextButton.icon(
+            onPressed: _confirmLogOut,
+            icon: const Icon(Icons.logout),
+            label: const Text('Log Out'),
+            style: TextButton.styleFrom(foregroundColor: colors.error),
+          ),
         ),
       ],
     );

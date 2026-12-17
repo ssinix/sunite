@@ -6,8 +6,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
+import 'package:sunite/screens/group_detail/group_detail_screen.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/screens/profile/profile_screen.dart';
@@ -16,6 +19,8 @@ import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'helpers/fake_group_service.dart';
+import 'helpers/fake_post_service.dart';
 import 'helpers/fake_profile_service.dart';
 
 // Use a tall phone-sized screen so the whole profile is built
@@ -63,21 +68,47 @@ Future<void> pumpWithProfiles(
   FakeProfileService service, {
   AppUser user = const AppUser(uid: 'azra', email: 'azra.at@sabanciuniv.edu'),
   PhotoService? photos,
+  FakePostService? posts,
+  FakeGroupService? groups,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => ProfileProvider(service, photos: photos)
-            ..setUser(user),
+          create: (_) =>
+              ProfileProvider(service, photos: photos)..setUser(user),
         ),
         ChangeNotifierProvider(
           create: (_) => SettingsProvider(SettingsService()),
+        ),
+        // The profile counts the user's posts
+        ChangeNotifierProvider(
+          create: (_) => PostProvider(
+            posts ?? FakePostService(),
+            FakeBoardFilterService(),
+          ),
+        ),
+        // Group Detail, opened from a group card
+        ChangeNotifierProvider(
+          create: (_) =>
+              GroupProvider(groups ?? FakeGroupService())..setUser(user),
         ),
       ],
       child: MaterialApp(home: screen),
     ),
   );
+}
+
+// The gear on My Profile: Edit Profile, photo and Dark mode
+Future<void> openSettings(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Settings'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> openEditProfile(WidgetTester tester) async {
+  await openSettings(tester);
+  await tester.tap(find.text('Edit Profile'));
+  await tester.pumpAndSettle();
 }
 
 FakeProfileService signedInAsAzra() =>
@@ -95,7 +126,8 @@ void main() {
 
       expect(find.text('Azra At'), findsOneWidget);
       expect(find.text('Flutter'), findsOneWidget);
-      expect(find.text('Mathematics'), findsOneWidget);
+      expect(find.text('4th year · Computer Science & Eng.'), findsOneWidget);
+      expect(find.text('Minor: Mathematics'), findsOneWidget);
       expect(find.text('My Posts'), findsOneWidget);
       expect(find.text('Log Out'), findsOneWidget);
     },
@@ -126,11 +158,97 @@ void main() {
     expect(find.text('Member'), findsOneWidget);
   });
 
+  testWidgets('tapping a group on My Profile opens its Group Detail', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra()
+      ..setGroups('azra', const [
+        GroupMembership(
+          groupId: 'cs310-team',
+          groupName: 'CS310 app team',
+          isOwner: true,
+        ),
+      ]);
+    await pumpWithProfiles(
+      tester,
+      const ProfileScreen(),
+      service,
+      groups: FakeGroupService.withSampleData(),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('CS310 app team'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GroupDetailScreen), findsOneWidget);
+    expect(find.text('Group Detail coming soon'), findsNothing);
+  });
+
+  testWidgets('My Profile counts skills, groups and posts', (tester) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra()
+      ..setGroups('azra', const [
+        GroupMembership(
+          groupId: 'g1',
+          groupName: 'CS310 app team',
+          isOwner: true,
+        ),
+      ]);
+    final posts = FakePostService(
+      posts: [
+        testPost(id: 'a', authorId: 'azra'),
+        testPost(id: 'b', authorId: 'azra'),
+        testPost(id: 'c', authorId: 'someone-else'),
+      ],
+    );
+    await pumpWithProfiles(
+      tester,
+      const ProfileScreen(),
+      service,
+      posts: posts,
+    );
+    await tester.pumpAndSettle();
+
+    String countAbove(String label) {
+      final tile = find
+          .ancestor(of: find.text(label), matching: find.byType(Column))
+          .first;
+      final number = find.descendant(of: tile, matching: find.byType(Text));
+      return tester.widget<Text>(number.first).data!;
+    }
+
+    expect(countAbove('Skills'), '4');
+    expect(countAbove('Groups'), '1');
+    expect(countAbove('Posts'), '2');
+
+    // Tapping Posts opens My Posts
+    await tester.tap(find.text('Posts'));
+    await tester.pumpAndSettle();
+    expect(find.text('My Posts'), findsWidgets);
+    expect(find.byType(ProfileScreen), findsNothing);
+  });
+
+  testWidgets('the gear has Edit Profile, photo and Dark mode', (tester) async {
+    useTallScreen(tester);
+    await pumpWithProfiles(tester, const ProfileScreen(), signedInAsAzra());
+    await tester.pumpAndSettle();
+
+    // These moved off the page into the gear
+    expect(find.text('Edit Profile'), findsNothing);
+    expect(find.text('Dark mode'), findsNothing);
+
+    await openSettings(tester);
+    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.text('Add photo'), findsOneWidget);
+    expect(find.text('Dark mode'), findsOneWidget);
+  });
+
   testWidgets('Dark mode switch changes and saves the theme', (tester) async {
     useTallScreen(tester);
     await pumpWithProfiles(tester, const ProfileScreen(), signedInAsAzra());
     await tester.pumpAndSettle();
 
+    await openSettings(tester);
     await tester.tap(find.text('Dark mode'));
     await tester.pumpAndSettle();
 
@@ -224,7 +342,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Back on My Profile, and the setup card is gone
-    expect(find.text('Economics'), findsOneWidget);
+    expect(find.text('2nd year · Economics'), findsOneWidget);
     expect(find.text('Complete your profile'), findsNothing);
   });
 
@@ -236,8 +354,7 @@ void main() {
     await pumpWithProfiles(tester, const ProfileScreen(), service);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Profile'));
-    await tester.pumpAndSettle();
+    await openEditProfile(tester);
     expect(find.text('Edit Profile'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).last, 'Figma');
@@ -268,8 +385,7 @@ void main() {
     await pumpWithProfiles(tester, const ProfileScreen(), service);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Profile'));
-    await tester.pumpAndSettle();
+    await openEditProfile(tester);
 
     service.errorToThrow = FirebaseException(
       plugin: 'cloud_firestore',
@@ -295,8 +411,7 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> editAndSave(String button) async {
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Profile'));
-      await tester.pumpAndSettle();
+      await openEditProfile(tester);
       await tester.tap(find.text(button));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save'));
@@ -361,9 +476,7 @@ void main() {
       tester,
       const OtherProfileScreen(userId: 'elif'),
       FakeProfileService(
-        profiles: {
-          'elif': azra.copyWith(photoUrl: testPhoto),
-        },
+        profiles: {'elif': azra.copyWith(photoUrl: testPhoto)},
       ),
     );
     await tester.pumpAndSettle();
@@ -482,9 +595,7 @@ void main() {
       expect(find.textContaining('was copied'), findsNothing);
     });
 
-    testWidgets('copies the address when there is no mail app', (
-      tester,
-    ) async {
+    testWidgets('copies the address when there is no mail app', (tester) async {
       hasMailApp = false;
       // Accept the copy, since tests have no real clipboard
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
