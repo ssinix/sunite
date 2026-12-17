@@ -9,16 +9,17 @@ import 'package:sunite/services/post_service.dart';
 // Lists listen to Firestore, so a new post shows up everywhere without a
 // refresh.
 class PostProvider extends ChangeNotifier {
+  // Starts loading once setUser gives it a signed-in user
   PostProvider(this._service, this._filters) {
-    _listen(_latest, _service.latestPosts());
     _loadFilter();
   }
 
   final PostService _service;
   final BoardFilterService _filters;
 
-  final _PostList _latest = _PostList();
+  _PostList _latest = _PostList();
   final Map<String, _PostList> _boards = {};
+  String? _uid;
 
   BoardFilter _boardFilter = BoardFilter.all;
   bool _isSaving = false;
@@ -56,6 +57,25 @@ class PostProvider extends ChangeNotifier {
   Stream<Post?> watchPost(String id) => _service.watchPost(id);
   Stream<int?> memberCount(String postId) => _service.memberCount(postId);
   Future<PostAuthor?> getAuthor(String uid) => _service.getAuthor(uid);
+
+  // Called from main.dart whenever the signed-in user changes. Firestore
+  // stops the lists when the user logs out (the rules only let signed-in
+  // users read posts), so they start again for the next user.
+  void setUser(String? uid) {
+    if (uid == _uid) return;
+    _uid = uid;
+    _stopAll();
+    if (uid != null) _listen(_latest, _service.latestPosts());
+  }
+
+  void _stopAll() {
+    _latest.subscription?.cancel();
+    for (final list in _boards.values) {
+      list.subscription?.cancel();
+    }
+    _boards.clear();
+    _latest = _PostList();
+  }
 
   // "Try again" after a load error: listen to Firestore again
   void retryLatest() {
@@ -121,10 +141,7 @@ class PostProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    _latest.subscription?.cancel();
-    for (final list in _boards.values) {
-      list.subscription?.cancel();
-    }
+    _stopAll();
     super.dispose();
   }
 }

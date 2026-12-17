@@ -141,11 +141,13 @@ Future<FakeAuthService> pumpApp(
         ChangeNotifierProvider(
           create: (_) => SettingsProvider(SettingsService()),
         ),
-        ChangeNotifierProvider(
+        // Starts loading posts again when another user logs in
+        ChangeNotifierProxyProvider<AuthProvider, PostProvider>(
           create: (_) => PostProvider(
             posts ?? FakePostService(),
             boardFilter ?? FakeBoardFilterService(),
           ),
+          update: (_, auth, provider) => provider!..setUser(auth.user?.uid),
         ),
       ],
       child: const SUniteApp(),
