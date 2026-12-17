@@ -4,6 +4,7 @@ import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
+import 'package:sunite/screens/group_detail/group_detail_screen.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/widgets/photo_dialog.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
@@ -92,11 +93,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // TODO: replace with navigation once these screens exist
-  void _comingSoon(String screenName) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$screenName coming soon')));
+  void _openGroup(GroupMembership group) {
+    if (group.groupId.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => GroupDetailScreen(groupId: group.groupId),
+      ),
+    );
   }
 
   Future<void> _confirmLogOut() async {
@@ -251,7 +254,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             )
           : null,
-      onGroupTap: (group) => _comingSoon('Group Detail'),
+      onGroupTap: _openGroup,
       onPhotoTap: () => _openPhoto(profile),
       onPostsTap: _openMyPosts,
       footer: [

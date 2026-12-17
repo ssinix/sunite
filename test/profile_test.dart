@@ -6,9 +6,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
+import 'package:sunite/screens/group_detail/group_detail_screen.dart';
 import 'package:sunite/screens/profile/edit_profile_screen.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/screens/profile/profile_screen.dart';
@@ -17,6 +19,7 @@ import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'helpers/fake_group_service.dart';
 import 'helpers/fake_post_service.dart';
 import 'helpers/fake_profile_service.dart';
 
@@ -66,6 +69,7 @@ Future<void> pumpWithProfiles(
   AppUser user = const AppUser(uid: 'azra', email: 'azra.at@sabanciuniv.edu'),
   PhotoService? photos,
   FakePostService? posts,
+  FakeGroupService? groups,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
@@ -83,6 +87,11 @@ Future<void> pumpWithProfiles(
             posts ?? FakePostService(),
             FakeBoardFilterService(),
           ),
+        ),
+        // Group Detail, opened from a group card
+        ChangeNotifierProvider(
+          create: (_) =>
+              GroupProvider(groups ?? FakeGroupService())..setUser(user),
         ),
       ],
       child: MaterialApp(home: screen),
@@ -147,6 +156,32 @@ void main() {
     expect(find.text('Owner'), findsOneWidget);
     expect(find.text('CS412 study group'), findsOneWidget);
     expect(find.text('Member'), findsOneWidget);
+  });
+
+  testWidgets('tapping a group on My Profile opens its Group Detail', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    final service = signedInAsAzra()
+      ..setGroups('azra', const [
+        GroupMembership(
+          groupId: 'cs310-team',
+          groupName: 'CS310 app team',
+          isOwner: true,
+        ),
+      ]);
+    await pumpWithProfiles(
+      tester,
+      const ProfileScreen(),
+      service,
+      groups: FakeGroupService.withSampleData(),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('CS310 app team'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GroupDetailScreen), findsOneWidget);
+    expect(find.text('Group Detail coming soon'), findsNothing);
   });
 
   testWidgets('My Profile counts skills, groups and posts', (tester) async {
