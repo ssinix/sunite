@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:sunite/data/sample_groups.dart';
+import 'package:provider/provider.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/models/join_request.dart';
+import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/screens/group_detail/group_detail_screen.dart';
 import 'package:sunite/screens/my_groups/manage_group_screen.dart';
-import 'package:sunite/utils/app_colors.dart';
+import 'package:sunite/screens/my_groups/widgets/sent_request_card.dart';
 import 'package:sunite/utils/app_spacing.dart';
-import 'package:sunite/utils/snackbar_utils.dart';
+import 'package:sunite/utils/group_action.dart';
 import 'package:sunite/widgets/empty_state.dart';
 import 'package:sunite/widgets/group_card.dart';
 import 'package:sunite/widgets/status_label.dart';
@@ -36,20 +37,11 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
 
   int _selectedTab = 0;
 
-  // Copies of the sample lists, so this screen can change its own lists
-  List<Group> _ownedGroups = [...SampleGroups.owned];
-  List<Group> _joinedGroups = [...SampleGroups.joined];
-  List<JoinRequest> _requests = [...SampleGroups.myRequests];
-
   void _openManageGroup(Group group) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => ManageGroupScreen(
-          group: group,
-          onChanged: _updateOwnedGroup,
-          onDelete: _deleteOwnedGroup,
-        ),
+        builder: (context) => ManageGroupScreen(group: group),
       ),
     );
   }
@@ -58,81 +50,18 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => GroupDetailScreen(
-          group: group,
-          onChanged: _syncGroup,
-        ),
+        builder: (context) => GroupDetailScreen(groupId: group.id),
       ),
     );
   }
 
-  // Keeps Joined and My Requests in step with a change made on Group
-  // Detail: the user left the group or sent a new join request
-  void _syncGroup(Group updated) {
-    final isMember = updated.hasMember(currentUser);
-    final hasRequest = updated.hasRequestFrom(currentUser);
-
-    setState(() {
-      // Joined: drop the group if the user left it, otherwise update it
-      if (isMember) {
-        _joinedGroups = [
-          for (final group in _joinedGroups)
-            group.id == updated.id ? updated : group,
-        ];
-      } else {
-        _joinedGroups =
-            _joinedGroups.where((g) => g.id != updated.id).toList();
-      }
-
-      // My Requests: update the group's request, now pending if one was sent
-      _requests = [
-        for (final request in _requests)
-          request.group.id == updated.id
-              ? JoinRequest(
-                  group: updated,
-                  status: hasRequest ? RequestStatus.pending : request.status,
-                )
-              : request,
-      ];
-
-      // A new request to a group that wasn't listed (left, then asked again)
-      final isListed = _requests.any((r) => r.group.id == updated.id);
-      if (hasRequest && !isListed) {
-        _requests = [
-          ..._requests,
-          JoinRequest(group: updated, status: RequestStatus.pending),
-        ];
-      }
-    });
-  }
-
-  void _deleteOwnedGroup(Group deleted) {
-    setState(() {
-      _ownedGroups = _ownedGroups.where((g) => g.id != deleted.id).toList();
-    });
-    showAppSnackBar(context, '"${deleted.title}" was deleted');
-  }
-
-  // Swaps the old copy of a group for the updated one from Manage Group
-  void _updateOwnedGroup(Group updated) {
-    setState(() {
-      _ownedGroups = [
-        for (final group in _ownedGroups)
-          group.id == updated.id ? updated : group,
-      ];
-    });
-  }
-
   // Cancels a pending request, or clears a declined one
-  void _removeRequest(JoinRequest request) {
-    setState(() {
-      _requests = _requests
-          .where((r) => r.group.id != request.group.id)
-          .toList();
-    });
-    showAppSnackBar(
+  Future<void> _removeRequest(JoinRequest request) {
+    final groups = context.read<GroupProvider>();
+    return runGroupAction(
       context,
-      request.status == RequestStatus.pending
+      () => groups.removeRequest(request),
+      done: request.status == RequestStatus.pending
           ? 'Request cancelled'
           : 'Request removed',
     );
@@ -192,16 +121,33 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
     );
   }
 
+  // Rebuilds whenever GroupProvider changes, e.g. after Manage Group
   Widget _buildSelectedList() {
-    if (_selectedTab == 0) return _buildOwnedList();
-    if (_selectedTab == 1) return _buildJoinedList();
-    return _buildRequestList();
+    final provider = context.watch<GroupProvider>();
+
+    if (provider.error != null) {
+      return EmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Could not load your groups',
+        message: provider.error!,
+        buttonLabel: 'Try again',
+        onPressed: provider.retry,
+      );
+    }
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_selectedTab == 0) return _buildOwnedList(provider);
+    if (_selectedTab == 1) return _buildJoinedList(provider.joinedGroups);
+    return _buildRequestList(provider.myRequests);
   }
 
-  Widget _buildOwnedList() {
+  Widget _buildOwnedList(GroupProvider provider) {
     final colors = Theme.of(context).colorScheme;
+    final groups = provider.ownedGroups;
 
-    if (_ownedGroups.isEmpty) {
+    if (groups.isEmpty) {
       return EmptyState(
         icon: Icons.group_add_outlined,
         title: 'No groups yet',
@@ -214,15 +160,16 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
 
     return ListView.builder(
       padding: _listPadding,
-      itemCount: _ownedGroups.length,
+      itemCount: groups.length,
       itemBuilder: (context, index) {
-        final group = _ownedGroups[index];
+        final group = groups[index];
+        final pendingCount = provider.pendingCountFor(group.id);
         return GroupCard(
           key: ValueKey(group.id),
           group: group,
-          badge: group.pendingCount > 0
+          badge: pendingCount > 0
               ? StatusLabel(
-                  text: '${group.pendingCount} pending',
+                  text: '$pendingCount pending',
                   color: colors.error,
                   textColor: colors.onError,
                 )
@@ -233,8 +180,8 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
     );
   }
 
-  Widget _buildJoinedList() {
-    if (_joinedGroups.isEmpty) {
+  Widget _buildJoinedList(List<Group> groups) {
+    if (groups.isEmpty) {
       return EmptyState(
         icon: Icons.groups_outlined,
         title: 'No joined groups yet',
@@ -246,9 +193,9 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
 
     return ListView.builder(
       padding: _listPadding,
-      itemCount: _joinedGroups.length,
+      itemCount: groups.length,
       itemBuilder: (context, index) {
-        final group = _joinedGroups[index];
+        final group = groups[index];
         return GroupCard(
           key: ValueKey(group.id),
           group: group,
@@ -258,8 +205,8 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
     );
   }
 
-  Widget _buildRequestList() {
-    if (_requests.isEmpty) {
+  Widget _buildRequestList(List<JoinRequest> requests) {
+    if (requests.isEmpty) {
       return EmptyState(
         icon: Icons.schedule,
         title: 'No requests yet',
@@ -272,41 +219,16 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
 
     return ListView.builder(
       padding: _listPadding,
-      itemCount: _requests.length,
+      itemCount: requests.length,
       itemBuilder: (context, index) {
-        final request = _requests[index];
-        return GroupCard(
-          key: ValueKey(request.group.id),
-          group: request.group,
-          badge: _buildStatusLabel(request.status),
-          onTap: () => _openGroupDetail(request.group),
-          action: TextButton(
-            onPressed: () => _removeRequest(request),
-            child: Text(
-              request.status == RequestStatus.pending
-                  ? 'Cancel request'
-                  : 'Remove',
-            ),
-          ),
+        final request = requests[index];
+        return SentRequestCard(
+          key: ValueKey(request.id),
+          request: request,
+          onTap: _openGroupDetail,
+          onRemove: () => _removeRequest(request),
         );
       },
-    );
-  }
-
-  Widget _buildStatusLabel(RequestStatus status) {
-    final colors = Theme.of(context).colorScheme;
-
-    if (status == RequestStatus.pending) {
-      return const StatusLabel(
-        text: 'Pending',
-        color: AppColors.warning,
-        textColor: Colors.black87,
-      );
-    }
-    return StatusLabel(
-      text: 'Declined',
-      color: colors.error,
-      textColor: colors.onError,
     );
   }
 }

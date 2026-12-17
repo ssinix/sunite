@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/my_groups/my_groups_screen.dart';
 
 import 'helpers/fake_auth_service.dart';
+import 'helpers/fake_group_service.dart';
 
 // Use a tall phone-sized screen so whole screens are built
 void useTallScreen(WidgetTester tester) {
@@ -11,12 +15,35 @@ void useTallScreen(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-// Opens My Groups on its own; Browse boards does nothing here
-Future<void> pumpMyGroups(WidgetTester tester) async {
+// Opens My Groups on its own, signed in as azra. Uses the sample groups
+// unless a service is given. Members' names come from their users/{uid}
+// profiles, through ProfileProvider.
+Future<void> pumpMyGroups(
+  WidgetTester tester, {
+  VoidCallback? onBrowseBoards,
+  FakeGroupService? service,
+}) async {
   useTallScreen(tester);
+  final users = FakeUserService();
+  for (final user in sampleMembers) {
+    users.profiles[user.uid] = user;
+  }
   await tester.pumpWidget(
-    MaterialApp(home: MyGroupsScreen(onBrowseBoards: () {})),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) =>
+              GroupProvider(service ?? FakeGroupService.withSampleData())
+                ..setUser(azra),
+        ),
+        ChangeNotifierProvider(create: (_) => ProfileProvider(users)),
+      ],
+      child: MaterialApp(
+        home: MyGroupsScreen(onBrowseBoards: onBrowseBoards ?? () {}),
+      ),
+    ),
   );
+  await tester.pumpAndSettle();
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
@@ -55,16 +82,9 @@ void main() {
     });
 
     testWidgets('removing every request shows the empty state, '
-        'and Browse boards opens Home', (tester) async {
-      useTallScreen(tester);
-      await pumpApp(tester, signedInUser: testUser);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('My Groups'),
-        ),
-      );
-      await tester.pumpAndSettle();
+        'and Browse boards asks to open Home', (tester) async {
+      var browsed = false;
+      await pumpMyGroups(tester, onBrowseBoards: () => browsed = true);
       await selectTab(tester, 'My Requests');
 
       await tapText(tester, 'Cancel request');
@@ -75,7 +95,43 @@ void main() {
       expect(find.text('No requests yet'), findsOneWidget);
 
       await tapText(tester, 'Browse boards');
-      expect(find.text('Home screen coming soon'), findsOneWidget);
+      expect(browsed, isTrue);
+    });
+
+    testWidgets('a new account sees the empty states', (tester) async {
+      await pumpMyGroups(tester, service: FakeGroupService());
+
+      expect(find.text('No groups yet'), findsOneWidget);
+      await selectTab(tester, 'Joined');
+      expect(find.text('No joined groups yet'), findsOneWidget);
+    });
+
+    testWidgets('a failed load shows an error, and Try again reloads',
+        (tester) async {
+      final service = FakeGroupService.withSampleData()..failReads = true;
+      await pumpMyGroups(tester, service: service);
+      expect(find.text('Could not load your groups'), findsOneWidget);
+
+      service.failReads = false;
+      await tapText(tester, 'Try again');
+
+      expect(find.text('CS310 app team'), findsOneWidget);
+    });
+
+    testWidgets('a failed action keeps the card and explains why',
+        (tester) async {
+      final service = FakeGroupService.withSampleData();
+      await pumpMyGroups(tester, service: service);
+      await selectTab(tester, 'My Requests');
+
+      service.failWrites = true;
+      await tapText(tester, 'Cancel request');
+
+      expect(
+        find.text('Could not remove the request. Please try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('CS412 study group'), findsOneWidget);
     });
   });
 
@@ -134,9 +190,45 @@ void main() {
       expect(find.text('CS310 app team'), findsNothing);
       expect(find.text('"CS310 app team" was deleted'), findsOneWidget);
     });
+
+    testWidgets('requesters and members are shown with their real names',
+        (tester) async {
+      await pumpMyGroups(tester);
+      await tapText(tester, 'CS310 app team');
+
+      // Pending requests and members, from users/{uid}
+      expect(find.text('Ece Ulutaş'), findsOneWidget);
+      expect(find.text('Can Yılmaz'), findsOneWidget);
+      expect(find.text('Mert Ali İlter'), findsOneWidget);
+      expect(find.text('Elif Çamlıkaya'), findsOneWidget);
+      expect(find.text('SUnite student'), findsNothing);
+
+      // The SnackBar names the person who was accepted
+      final canCard = find.ancestor(
+        of: find.text('Can Yılmaz'),
+        matching: find.byType(Card),
+      );
+      await tester.tap(
+        find.descendant(of: canCard, matching: find.text('Accept')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Can Yılmaz joined the group'), findsOneWidget);
+    });
   });
 
   group('Group Detail', () {
+    testWidgets('shows the owner\'s real name and opens their profile',
+        (tester) async {
+      await pumpMyGroups(tester);
+      await selectTab(tester, 'Joined');
+      await tapText(tester, 'ENS491 project team');
+      expect(find.text('Mert Ali İlter'), findsOneWidget);
+
+      await tapText(tester, 'Mert Ali İlter');
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('mert@sabanciuniv.edu'), findsOneWidget);
+    });
+
     testWidgets('leaving a group and asking to join again moves it to '
         'My Requests', (tester) async {
       await pumpMyGroups(tester);

@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/firebase_options.dart';
 import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/auth_gate.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/board_filter_service.dart';
+import 'package:sunite/services/group_service.dart';
 import 'package:sunite/services/post_service.dart';
 import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
@@ -49,6 +51,11 @@ Future<void> main() async {
         ChangeNotifierProxyProvider<AuthProvider, PostProvider>(
           create: (_) => PostProvider(PostService(), BoardFilterService()),
           update: (_, auth, posts) => posts!..setUser(auth.user?.uid),
+        ),
+        // Loads the signed-in user's groups and join requests
+        ChangeNotifierProxyProvider<AuthProvider, GroupProvider>(
+          create: (_) => GroupProvider(GroupService()),
+          update: (_, auth, groups) => groups!..setUser(auth.user),
         ),
       ],
       child: const SUniteApp(),
