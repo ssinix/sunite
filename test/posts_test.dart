@@ -3,11 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sunite/models/app_user.dart';
+import 'package:sunite/models/group.dart';
 import 'package:sunite/models/post.dart';
 import 'package:sunite/services/board_filter_service.dart';
 
 import 'helpers/fake_auth_service.dart';
+import 'helpers/fake_group_service.dart';
 import 'helpers/fake_post_service.dart';
+
+// The groups/{postId} document Create Post makes for a group post
+Group groupFor(Post post) => Group(
+      id: post.id,
+      title: post.title,
+      category: post.category,
+      categoryDetail: post.categoryField,
+      description: '',
+      lookingFor: post.lookingFor,
+      capacity: post.capacity,
+      ownerId: post.authorId,
+      memberIds: [post.authorId],
+    );
 
 void useTallScreen(WidgetTester tester) {
   tester.view.physicalSize = const Size(1200, 3000);
@@ -277,6 +292,61 @@ void main() {
       await tapText(tester, 'View Profile');
       expect(find.text('Contact by e-mail'), findsOneWidget);
       expect(find.text('elif@sabanciuniv.edu'), findsOneWidget);
+    });
+
+    testWidgets('Request to Join saves a request that shows up in '
+        'My Requests', (tester) async {
+      useTallScreen(tester);
+      final post = testPost(id: 'g1', title: 'CS310 app team needs 2 more');
+      final posts = FakePostService(posts: [post]);
+      final groups = FakeGroupService(groups: [groupFor(post)]);
+      await pumpApp(
+        tester,
+        signedInUser: testUser,
+        posts: posts,
+        groups: groups,
+      );
+
+      await tapText(tester, 'CS310 app team needs 2 more');
+      await tapText(tester, 'Request to Join');
+      expect(find.text('Request to join?'), findsOneWidget);
+      await tapText(tester, 'Send Request');
+
+      // Saved as a joinRequests document, and the button shows it
+      expect(groups.requests.single.groupId, 'g1');
+      expect(groups.requests.single.userId, testUser.uid);
+      expect(find.text('Join request sent'), findsOneWidget);
+      expect(find.text('Request pending'), findsOneWidget);
+
+      // My Groups > My Requests lists it
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tapText(tester, 'My Groups');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'My Requests'));
+      await tester.pumpAndSettle();
+      expect(find.text('CS310 app team needs 2 more'), findsWidgets);
+      expect(find.text('Pending'), findsOneWidget);
+    });
+
+    testWidgets('the owner of a group post gets Manage Group instead',
+        (tester) async {
+      useTallScreen(tester);
+      final post = testPost(
+        id: 'g1',
+        title: 'CS310 app team needs 2 more',
+        authorId: testUser.uid,
+      );
+      await pumpApp(
+        tester,
+        signedInUser: testUser,
+        posts: FakePostService(posts: [post]),
+        groups: FakeGroupService(groups: [groupFor(post)]),
+      );
+
+      await tapText(tester, 'CS310 app team needs 2 more');
+      expect(find.text('Request to Join'), findsNothing);
+      await tapText(tester, 'Manage Group');
+      expect(find.text('PENDING REQUESTS (0)'), findsOneWidget);
     });
   });
 }
