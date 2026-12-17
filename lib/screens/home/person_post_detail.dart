@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:sunite/models/post.dart';
 import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/screens/home/home_posts.dart';
+import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
 
 // 7. Post Detail: loads the post, its author and (for a group post) the
@@ -160,34 +161,39 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 ? author!.details
                 : (post.isGroup ? 'Group owner' : 'Looking for a group');
 
-        return Container(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(radius: 22, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style:
-                          text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      details,
-                      style:
-                          text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                    ),
-                  ],
+        // Tapping the author also opens their profile
+        return InkWell(
+          onTap: () => _openProfile(post),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(radius: 22, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style:
+                            text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        details,
+                        style:
+                            text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -273,13 +279,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
+  // 12. Other User's Profile for the post's author, loaded from Firestore
+  void _openProfile(Post post) {
+    if (post.authorId.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => OtherProfileScreen(userId: post.authorId),
+      ),
+    );
+  }
+
   Widget _bottomButton(Post post, int? members) {
     if (!post.isGroup) {
       return ElevatedButton(
         style: _filledButton,
-        onPressed: () {
-          // TODO(Ece): open 12. Other User's Profile for post.authorId
-        },
+        onPressed: () => _openProfile(post),
         child: const Text('View Profile'),
       );
     }
