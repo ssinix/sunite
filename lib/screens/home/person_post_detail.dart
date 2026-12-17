@@ -5,6 +5,7 @@ import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/screens/home/home_posts.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
+import 'package:sunite/widgets/author_avatar.dart';
 
 // 7. Post Detail: loads the post, its author and (for a group post) the
 // current member count from Firestore through PostProvider.
@@ -173,7 +174,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
             child: Row(
               children: [
-                CircleAvatar(radius: 22, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest),
+                AuthorAvatar(userId: post.authorId, name: name, radius: 22),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(

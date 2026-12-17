@@ -5,6 +5,7 @@ import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/screens/home/create_post.dart';
 import 'package:sunite/screens/home/person_post_detail.dart';
 import 'package:sunite/utils/app_spacing.dart';
+import 'package:sunite/widgets/author_avatar.dart';
 import 'package:sunite/widgets/empty_state.dart';
 
 /// The scrolling list of post cards (goes inside Expanded on Home).
@@ -197,8 +198,11 @@ class HomePostCard extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
-                  CircleAvatar(
-                      radius: 10, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest),
+                  AuthorAvatar(
+                    userId: post.authorId,
+                    name: post.authorName,
+                    radius: 10,
+                  ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
