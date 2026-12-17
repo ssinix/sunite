@@ -45,8 +45,10 @@ Future<void> main() async {
           update: (_, auth, profiles) => profiles!..setUser(auth.user),
         ),
         ChangeNotifierProvider.value(value: settings),
-        ChangeNotifierProvider(
+        // Starts loading posts again when another user logs in
+        ChangeNotifierProxyProvider<AuthProvider, PostProvider>(
           create: (_) => PostProvider(PostService(), BoardFilterService()),
+          update: (_, auth, posts) => posts!..setUser(auth.user?.uid),
         ),
       ],
       child: const SUniteApp(),
