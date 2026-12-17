@@ -124,9 +124,13 @@ class _OtherProfileScreenState extends State<OtherProfileScreen> {
   Widget _buildProfile(UserProfile profile) {
     return ProfileView(
       profile: profile,
-      belowEmail: OutlinedButton(
-        onPressed: () => _contactByEmail(profile),
-        child: const Text('Contact by e-mail'),
+      belowHeader: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: () => _contactByEmail(profile),
+          icon: const Icon(Icons.mail_outline),
+          label: const Text('Contact by e-mail'),
+        ),
       ),
       // Nothing to show bigger if this user has no photo
       onPhotoTap: profile.photoUrl == null
