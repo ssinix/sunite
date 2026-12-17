@@ -90,7 +90,7 @@ class GroupCard extends StatelessWidget {
                     color: colors.onSurfaceVariant,
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  Text('${group.memberCount}/${group.maxMembers}'),
+                  Text('${group.memberCount}/${group.capacity}'),
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),

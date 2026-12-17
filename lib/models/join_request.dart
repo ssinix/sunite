@@ -1,12 +1,70 @@
-import 'package:sunite/models/group.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:sunite/utils/firestore_readers.dart';
 
-// No "accepted": once the owner accepts, the group moves to My Groups > Joined
-enum RequestStatus { pending, declined }
+enum RequestStatus { pending, accepted, declined }
 
-// A join request the current user sent to a group (My Groups > My Requests)
+// A user's request to join a group. Stored in Firestore as
+// joinRequests/{groupId}_{userId}, so a user has at most one request
+// per group.
 class JoinRequest {
-  final Group group;
+  final String id;
+  final String groupId;
+  final String userId; // who wants to join
+  final String ownerId; // the group's owner, who accepts or declines
   final RequestStatus status;
+  final DateTime? createdAt;
 
-  const JoinRequest({required this.group, required this.status});
+  const JoinRequest({
+    required this.id,
+    required this.groupId,
+    required this.userId,
+    required this.ownerId,
+    required this.status,
+    this.createdAt,
+  });
+
+  // The document ID for a user's request to a group
+  static String idFor(String groupId, String userId) => '${groupId}_$userId';
+
+  factory JoinRequest.fromMap(String id, Map<String, dynamic> data) {
+    return JoinRequest(
+      id: id,
+      groupId: readString(data['groupId']),
+      userId: readString(data['userId']),
+      ownerId: readString(data['ownerId']),
+      status: _readStatus(data['status']),
+      createdAt: readDate(data['createdAt']),
+    );
+  }
+
+  // The document's data; the status is saved by name, e.g. 'pending'
+  Map<String, dynamic> toMap() {
+    return {
+      'groupId': groupId,
+      'userId': userId,
+      'ownerId': ownerId,
+      'status': status.name,
+      if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
+    };
+  }
+
+  // Returns a copy with a new status
+  JoinRequest copyWith({RequestStatus? status}) {
+    return JoinRequest(
+      id: id,
+      groupId: groupId,
+      userId: userId,
+      ownerId: ownerId,
+      status: status ?? this.status,
+      createdAt: createdAt,
+    );
+  }
+
+  // An unknown or missing status counts as pending
+  static RequestStatus _readStatus(Object? value) {
+    for (final status in RequestStatus.values) {
+      if (status.name == value) return status;
+    }
+    return RequestStatus.pending;
+  }
 }

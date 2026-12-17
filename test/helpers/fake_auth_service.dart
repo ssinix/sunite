@@ -8,6 +8,7 @@ import 'package:sunite/main.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
@@ -16,6 +17,7 @@ import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
 
+import 'fake_group_service.dart';
 import 'fake_post_service.dart';
 
 // Fake Firebase Auth for widget tests
@@ -122,6 +124,7 @@ Future<FakeAuthService> pumpApp(
   FakeUserService? users,
   FakePostService? posts,
   FakeBoardFilterService? boardFilter,
+  FakeGroupService? groups,
 }) async {
   final service = FakeAuthService(signedInUser: signedInUser);
   final userService = users ?? FakeUserService();
@@ -148,6 +151,11 @@ Future<FakeAuthService> pumpApp(
             boardFilter ?? FakeBoardFilterService(),
           ),
           update: (_, auth, provider) => provider!..setUser(auth.user?.uid),
+        ),
+        // My Groups is built even when another tab is showing
+        ChangeNotifierProxyProvider<AuthProvider, GroupProvider>(
+          create: (_) => GroupProvider(groups ?? FakeGroupService()),
+          update: (_, auth, provider) => provider!..setUser(auth.user),
         ),
       ],
       child: const SUniteApp(),
