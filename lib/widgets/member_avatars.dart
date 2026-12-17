@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:sunite/data/sample_users.dart';
+import 'package:provider/provider.dart';
 import 'package:sunite/models/group.dart';
-import 'package:sunite/widgets/user_avatar.dart';
+import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/widgets/author_avatar.dart';
+import 'package:sunite/widgets/author_name.dart';
 
 // A group's members as small profile circles, plus an empty circle for
 // each open spot (e.g. 3 photos + 2 empty circles for 3/5)
@@ -33,12 +36,11 @@ class MemberAvatars extends StatelessWidget {
       runSpacing: spacing,
       children: [
         for (final memberId in group.memberIds)
-          Tooltip(
-            message: sampleUser(memberId).fullName,
-            child: GestureDetector(
-              onTap: onMemberTap == null ? null : () => onMemberTap!(memberId),
-              child: UserAvatar(user: sampleUser(memberId), radius: radius),
-            ),
+          _MemberCircle(
+            key: ValueKey(memberId),
+            memberId: memberId,
+            radius: radius,
+            onTap: onMemberTap == null ? null : () => onMemberTap!(memberId),
           ),
         for (int i = group.memberCount; i < group.capacity; i++)
           Container(
@@ -50,6 +52,39 @@ class MemberAvatars extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+// One member's photo, with their name as the tooltip. Both come from
+// users/{uid} through ProfileProvider, which reads each profile once.
+class _MemberCircle extends StatelessWidget {
+  final String memberId;
+  final double radius;
+  final VoidCallback? onTap;
+
+  const _MemberCircle({
+    super.key,
+    required this.memberId,
+    required this.radius,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<UserProfile?>(
+      future: context.read<ProfileProvider>().fetchUser(memberId),
+      builder: (context, snapshot) {
+        final profile = snapshot.data;
+        final name = profile == null ? '' : AuthorName.label(profile);
+        return Tooltip(
+          message: name.isEmpty ? 'SUnite student' : name,
+          child: GestureDetector(
+            onTap: onTap,
+            child: AuthorAvatar(userId: memberId, name: name, radius: radius),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sunite/data/sample_users.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/my_groups/manage_group_screen.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
 import 'package:sunite/utils/app_text_styles.dart';
 import 'package:sunite/utils/dialog_utils.dart';
 import 'package:sunite/utils/group_action.dart';
+import 'package:sunite/widgets/author_avatar.dart';
+import 'package:sunite/widgets/author_name.dart';
 import 'package:sunite/widgets/info_row.dart';
 import 'package:sunite/widgets/member_avatars.dart';
 import 'package:sunite/widgets/status_label.dart';
-import 'package:sunite/widgets/user_avatar.dart';
 
 // 6. Group Detail: everything about a group post. The bottom button
 // depends on who is viewing: the owner, a member, someone with a pending
@@ -43,11 +44,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     _groupStream = context.read<GroupProvider>().watchGroup(widget.groupId);
   }
 
+  // Other User's Profile loads the profile from Firestore by ID
   void _openProfile(String userId) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => OtherProfileScreen(profile: sampleUser(userId)),
+        builder: (context) => OtherProfileScreen(userId: userId),
       ),
     );
   }
@@ -157,7 +159,6 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   Widget _buildDetails(Group group, String userId) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final owner = sampleUser(group.ownerId);
 
     return ListView(
       padding: AppSpacing.screenPadding,
@@ -229,16 +230,26 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         const SizedBox(height: AppSpacing.sm),
         Card(
           margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: UserAvatar(user: owner),
-            title: Text(
-              owner.fullName,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(_userDetails(owner)),
-            onTap: group.isOwnedBy(userId)
-                ? null
-                : () => _openProfile(group.ownerId),
+          // The owner's name and details come from users/{ownerId}
+          child: FutureBuilder<UserProfile?>(
+            future: context.read<ProfileProvider>().fetchUser(group.ownerId),
+            builder: (context, snapshot) {
+              final owner = snapshot.data;
+              final loading =
+                  snapshot.connectionState == ConnectionState.waiting;
+              final name = owner == null ? '' : AuthorName.label(owner);
+              return ListTile(
+                leading: AuthorAvatar(userId: group.ownerId, name: name),
+                title: Text(
+                  loading ? '…' : (name.isEmpty ? 'SUnite student' : name),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: owner == null ? null : Text(_userDetails(owner)),
+                onTap: group.isOwnedBy(userId)
+                    ? null
+                    : () => _openProfile(group.ownerId),
+              );
+            },
           ),
         ),
         const SizedBox(height: AppSpacing.lg),

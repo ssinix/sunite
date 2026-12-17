@@ -182,6 +182,32 @@ const azra = AppUser(
   name: 'Azra',
 );
 
+// The users/{uid} profiles of everyone in the sample groups, so Group
+// Detail and Manage Group can show real names
+const sampleMembers = [
+  azra,
+  AppUser(
+    uid: 'uid-mert',
+    email: 'mert@sabanciuniv.edu',
+    name: 'Mert Ali İlter',
+  ),
+  AppUser(
+    uid: 'uid-elif',
+    email: 'elif@sabanciuniv.edu',
+    name: 'Elif Çamlıkaya',
+  ),
+  AppUser(
+    uid: 'uid-ece',
+    email: 'ece@sabanciuniv.edu',
+    name: 'Ece Ulutaş',
+  ),
+  AppUser(
+    uid: 'uid-can',
+    email: 'can@sabanciuniv.edu',
+    name: 'Can Yılmaz',
+  ),
+];
+
 // Sample groups and join requests. Users are referred to by ID, the
 // same way the groups and joinRequests documents do.
 class SampleGroups {

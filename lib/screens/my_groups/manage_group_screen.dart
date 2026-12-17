@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sunite/data/sample_users.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/models/join_request.dart';
 import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/my_groups/widgets/pending_request_card.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
@@ -11,7 +11,8 @@ import 'package:sunite/utils/app_text_styles.dart';
 import 'package:sunite/utils/dialog_utils.dart';
 import 'package:sunite/utils/group_action.dart';
 import 'package:sunite/utils/snackbar_utils.dart';
-import 'package:sunite/widgets/user_avatar.dart';
+import 'package:sunite/widgets/author_avatar.dart';
+import 'package:sunite/widgets/author_name.dart';
 
 // 10. Manage Group (owner only): capacity, pending join requests with
 // Accept / Decline, the member list, and Edit Post / Delete Group
@@ -27,41 +28,57 @@ class ManageGroupScreen extends StatefulWidget {
 }
 
 class _ManageGroupScreenState extends State<ManageGroupScreen> {
-  Future<void> _accept(JoinRequest request) {
+  // A user's real name for the SnackBars, from users/{uid}. The cards
+  // on this screen have already loaded it, so this is usually instant.
+  Future<String> _nameOf(String userId) async {
+    try {
+      final profile = await context.read<ProfileProvider>().fetchUser(userId);
+      if (profile != null) return AuthorName.label(profile);
+    } catch (error) {
+      debugPrint('Could not load the name of $userId: $error');
+    }
+    return 'SUnite student';
+  }
+
+  Future<void> _accept(JoinRequest request) async {
     final groups = context.read<GroupProvider>();
-    final name = sampleUser(request.userId).fullName;
-    return runGroupAction(
+    final name = await _nameOf(request.userId);
+    if (!mounted) return;
+    await runGroupAction(
       context,
       () => groups.acceptRequest(request),
       done: '$name joined the group',
     );
   }
 
-  Future<void> _decline(JoinRequest request) {
+  Future<void> _decline(JoinRequest request) async {
     final groups = context.read<GroupProvider>();
-    final name = sampleUser(request.userId).fullName;
-    return runGroupAction(
+    final name = await _nameOf(request.userId);
+    if (!mounted) return;
+    await runGroupAction(
       context,
       () => groups.declineRequest(request),
       done: 'Declined $name\'s request',
     );
   }
 
-  Future<void> _removeMember(Group group, String memberId) {
+  Future<void> _removeMember(Group group, String memberId) async {
     final groups = context.read<GroupProvider>();
-    final name = sampleUser(memberId).fullName;
-    return runGroupAction(
+    final name = await _nameOf(memberId);
+    if (!mounted) return;
+    await runGroupAction(
       context,
       () => groups.removeMember(group, memberId),
       done: '$name was removed from the group',
     );
   }
 
+  // Other User's Profile loads the profile from Firestore by ID
   void _openProfile(String userId) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => OtherProfileScreen(profile: sampleUser(userId)),
+        builder: (context) => OtherProfileScreen(userId: userId),
       ),
     );
   }
@@ -165,7 +182,7 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
             for (final request in requests)
               PendingRequestCard(
                 key: ValueKey(request.id),
-                user: sampleUser(request.userId),
+                userId: request.userId,
                 canAccept: !group.isFull,
                 onAccept: () => _accept(request),
                 onDecline: () => _decline(request),
@@ -182,8 +199,8 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
             ListTile(
               key: ValueKey(memberId),
               contentPadding: EdgeInsets.zero,
-              leading: UserAvatar(user: sampleUser(memberId)),
-              title: Text(sampleUser(memberId).fullName),
+              leading: AuthorAvatar(userId: memberId, name: ''),
+              title: AuthorName(userId: memberId),
               subtitle: Text(
                 group.isOwnedBy(memberId) ? 'Owner' : 'Member',
               ),

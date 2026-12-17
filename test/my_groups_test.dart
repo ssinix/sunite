@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/my_groups/my_groups_screen.dart';
 
+import 'helpers/fake_auth_service.dart';
 import 'helpers/fake_group_service.dart';
 
 // Use a tall phone-sized screen so whole screens are built
@@ -14,17 +16,28 @@ void useTallScreen(WidgetTester tester) {
 }
 
 // Opens My Groups on its own, signed in as azra. Uses the sample groups
-// unless a service is given.
+// unless a service is given. Members' names come from their users/{uid}
+// profiles, through ProfileProvider.
 Future<void> pumpMyGroups(
   WidgetTester tester, {
   VoidCallback? onBrowseBoards,
   FakeGroupService? service,
 }) async {
   useTallScreen(tester);
+  final users = FakeUserService();
+  for (final user in sampleMembers) {
+    users.profiles[user.uid] = user;
+  }
   await tester.pumpWidget(
-    ChangeNotifierProvider(
-      create: (_) => GroupProvider(service ?? FakeGroupService.withSampleData())
-        ..setUser(azra),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) =>
+              GroupProvider(service ?? FakeGroupService.withSampleData())
+                ..setUser(azra),
+        ),
+        ChangeNotifierProvider(create: (_) => ProfileProvider(users)),
+      ],
       child: MaterialApp(
         home: MyGroupsScreen(onBrowseBoards: onBrowseBoards ?? () {}),
       ),
@@ -177,9 +190,45 @@ void main() {
       expect(find.text('CS310 app team'), findsNothing);
       expect(find.text('"CS310 app team" was deleted'), findsOneWidget);
     });
+
+    testWidgets('requesters and members are shown with their real names',
+        (tester) async {
+      await pumpMyGroups(tester);
+      await tapText(tester, 'CS310 app team');
+
+      // Pending requests and members, from users/{uid}
+      expect(find.text('Ece Ulutaş'), findsOneWidget);
+      expect(find.text('Can Yılmaz'), findsOneWidget);
+      expect(find.text('Mert Ali İlter'), findsOneWidget);
+      expect(find.text('Elif Çamlıkaya'), findsOneWidget);
+      expect(find.text('SUnite student'), findsNothing);
+
+      // The SnackBar names the person who was accepted
+      final canCard = find.ancestor(
+        of: find.text('Can Yılmaz'),
+        matching: find.byType(Card),
+      );
+      await tester.tap(
+        find.descendant(of: canCard, matching: find.text('Accept')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Can Yılmaz joined the group'), findsOneWidget);
+    });
   });
 
   group('Group Detail', () {
+    testWidgets('shows the owner\'s real name and opens their profile',
+        (tester) async {
+      await pumpMyGroups(tester);
+      await selectTab(tester, 'Joined');
+      await tapText(tester, 'ENS491 project team');
+      expect(find.text('Mert Ali İlter'), findsOneWidget);
+
+      await tapText(tester, 'Mert Ali İlter');
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('mert@sabanciuniv.edu'), findsOneWidget);
+    });
+
     testWidgets('leaving a group and asking to join again moves it to '
         'My Requests', (tester) async {
       await pumpMyGroups(tester);
