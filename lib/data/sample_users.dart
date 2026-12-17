@@ -1,3 +1,4 @@
+import 'package:sunite/data/sample_profiles.dart';
 import 'package:sunite/models/user_profile.dart';
 
 // Sample profiles for the user IDs in groups and join requests, shown as

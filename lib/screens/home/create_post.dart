@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/models/post.dart';
+import 'package:sunite/providers/auth_provider.dart';
+import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/utils/app_spacing.dart';
 
-
-
-enum PostKind { group, person }
-
+// 8. Create Post: one form for both post types, saved to Firestore through
+// PostProvider
 class CreatePostScreen extends StatefulWidget {
-  const CreatePostScreen({super.key});
+  const CreatePostScreen({super.key, this.initialCategory});
+
+  // Pre-set when opened from a Board
+  final String? initialCategory;
 
   @override
   State<CreatePostScreen> createState() => _CreatePostScreenState();
 }
 
 class _CreatePostScreenState extends State<CreatePostScreen> {
-  static const _categories = [
-    'Course Groups',
-    'Erasmus',
-    'Startups & Projects',
-    'Events',
-  ];
+  static const _categories = Post.categories;
   static const _terms = ['Fall 2026', 'Spring 2027', 'Fall 2027'];
 
   final _formKey = GlobalKey<FormState>();
@@ -27,8 +27,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _fieldController = TextEditingController();
   final _dateController = TextEditingController();
 
-  PostKind _kind = PostKind.group;
-  String _category = 'Course Groups';
+  PostType _kind = PostType.group;
+  late String _category = _categories.contains(widget.initialCategory)
+      ? widget.initialCategory!
+      : _categories.first;
   String _term = 'Spring 2027';
   int _capacity = 5;
   final List<String> _lookingFor = [];
@@ -72,6 +74,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             TextFormField(
               controller: _fieldController,
               decoration: _input('e.g. CS310'),
+              textCapitalization: TextCapitalization.characters,
+              validator: _required('Course code is required'),
             ),
           ],
         );
@@ -87,6 +91,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   TextFormField(
                     controller: _fieldController,
                     decoration: _input('e.g. TU Delft'),
+                    validator: _required('School is required'),
                   ),
                 ],
               ),
@@ -124,6 +129,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   TextFormField(
                     controller: _fieldController,
                     decoration: _input('e.g. Career Fair'),
+                    validator: _required('Event name is required'),
                   ),
                 ],
               ),
@@ -149,6 +155,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     }
   }
 
+
+  FormFieldValidator<String> _required(String message) {
+    return (value) =>
+        value == null || value.trim().isEmpty ? message : null;
+  }
 
   Future<void> _addTag() async {
     final controller = TextEditingController();
@@ -180,36 +191,76 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
 
-  void _publish() {
+  // What the second category field holds on this board
+  String get _categoryExtra => switch (_category) {
+        'Erasmus' => _term,
+        'Events' => _dateController.text.trim(),
+        _ => '',
+      };
+
+  Future<void> _publish() async {
     if (!_formKey.currentState!.validate()) return;
 
-    showDialog(
+    final user = context.read<AuthProvider>().user;
+    final posts = context.read<PostProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (user == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Log in again to publish a post.')),
+      );
+      return;
+    }
+
+    final post = Post(
+      type: _kind,
+      category: _category,
+      categoryField:
+          _category == 'Startups & Projects' ? '' : _fieldController.text.trim(),
+      categoryExtra: _categoryExtra,
+      title: _titleController.text.trim(),
+      description: _descriptionController.text.trim(),
+      capacity: _kind == PostType.group ? _capacity : 0,
+      lookingFor: List.of(_lookingFor),
+      authorId: user.uid,
+      authorName: user.name,
+      createdAt: DateTime.now(),
+    );
+
+    final error = await posts.addPost(post);
+    if (!mounted) return;
+
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+
+    messenger.showSnackBar(
+      SnackBar(content: Text('Posted to $_category')),
+    );
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Post published'),
         content: Text(
           'Your post is now live on the $_category board. '
-              'You can edit it from My Posts.',
+          'You can edit it from My Posts.',
         ),
         actions: [
           FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              Navigator.pop(context);
-            },
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Done'),
           ),
         ],
       ),
     );
+    if (mounted) Navigator.pop(context);
   }
-
-
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final isSaving = context.watch<PostProvider>().isSaving;
 
     return Scaffold(
       appBar: AppBar(
@@ -226,16 +277,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           padding: AppSpacing.screenPadding,
           children: [
             _label('Post type'),
-            SegmentedButton<PostKind>(
+            SegmentedButton<PostType>(
               showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
-                  value: PostKind.group,
+                  value: PostType.group,
                   label: Text('Group seeking members',
                       style: TextStyle(fontSize: 12)),
                 ),
                 ButtonSegment(
-                  value: PostKind.person,
+                  value: PostType.person,
                   label: Text('Person seeking group',
                       style: TextStyle(fontSize: 12)),
                 ),
@@ -288,7 +339,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
 
-            if (_kind == PostKind.group)
+            if (_kind == PostType.group)
               Row(
                 children: [
                   Expanded(
@@ -300,7 +351,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         Text(
                           'Group posts only',
                           style: text.bodySmall
-                              ?.copyWith(color: Colors.grey.shade600),
+                              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -330,7 +381,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             else
               Text(
                 'Capacity hidden: person post',
-                style: text.bodySmall?.copyWith(color: Colors.grey.shade600),
+                style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             const SizedBox(height: AppSpacing.md),
 
@@ -363,14 +414,23 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             height: 48,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
+                backgroundColor: Theme.of(context).colorScheme.onSurface,
+                foregroundColor: Theme.of(context).colorScheme.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              onPressed: _publish,
-              child: const Text('Publish'),
+              onPressed: isSaving ? null : _publish,
+              child: isSaving
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Theme.of(context).colorScheme.surface,
+                      ),
+                    )
+                  : const Text('Publish'),
             ),
           ),
         ),

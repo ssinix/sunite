@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:sunite/screens/home/create_post.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/home/home_categories.dart';
 import 'package:sunite/screens/home/home_posts.dart';
 import 'package:sunite/utils/app_spacing.dart';
@@ -8,11 +9,12 @@ import 'package:sunite/utils/app_spacing.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  static const String userName = 'Azra'; // TODO: take from the logged-in user
-
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    // First name from the signed-in user's profile; empty while it loads
+    final fullName = context.watch<ProfileProvider>().profile?.fullName ?? '';
+    final firstName = fullName.split(' ').first;
 
     return Scaffold(
       appBar: AppBar(
@@ -28,8 +30,10 @@ class HomeScreen extends StatelessWidget {
           children: [
             // 1) Greeting
             Text(
-              'Hi $userName, what are you looking for?',
-              style: text.bodyLarge?.copyWith(color: Colors.grey.shade700),
+              firstName.isEmpty
+                  ? 'Hi, what are you looking for?'
+                  : 'Hi $firstName, what are you looking for?',
+              style: text.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: AppSpacing.md),
 
@@ -43,7 +47,7 @@ class HomeScreen extends StatelessWidget {
               style: text.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1,
-                color: Colors.grey.shade600,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -59,13 +63,7 @@ class HomeScreen extends StatelessWidget {
 
       // + button -> New Post (in create_post.dart)
       floatingActionButton: FloatingActionButton(
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            fullscreenDialog: true, // opens like a form, from the bottom
-            builder: (context) => const CreatePostScreen(),
-          ),
-        ),
+        onPressed: () => openCreatePost(context),
         child: const Icon(Icons.add),
       ),
     );

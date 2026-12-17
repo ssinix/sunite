@@ -1,0 +1,49 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/widgets/author_name.dart';
+
+import '../helpers/fake_profile_service.dart';
+
+const _elif = UserProfile(
+  uid: 'elif',
+  fullName: 'Elif Çamlıkaya',
+  email: 'elif.c@sabanciuniv.edu',
+  year: '3rd year',
+  majors: [],
+  minors: [],
+  skills: [],
+);
+
+Future<void> _pump(WidgetTester tester, Widget child) {
+  return tester.pumpWidget(
+    ChangeNotifierProvider(
+      create: (_) => ProfileProvider(
+        FakeProfileService(profiles: {'elif': _elif}),
+      ),
+      child: MaterialApp(home: Scaffold(body: child)),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('shows the author\'s name and year from users/{uid}', (
+    tester,
+  ) async {
+    await _pump(tester, const AuthorName(userId: 'elif', showYear: true));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Elif Çamlıkaya · 3rd year'), findsOneWidget);
+  });
+
+  testWidgets('falls back to a placeholder for an unknown user', (
+    tester,
+  ) async {
+    await _pump(tester, const AuthorName(userId: 'nobody'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('SUnite student'), findsOneWidget);
+  });
+}

@@ -6,13 +6,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/main.dart';
 import 'package:sunite/models/app_user.dart';
+import 'package:sunite/models/user_profile.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/post_provider.dart';
+import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
 
 import 'fake_group_service.dart';
+import 'fake_post_service.dart';
 
 // Fake Firebase Auth for widget tests
 class FakeAuthService implements AuthService {
@@ -81,6 +87,34 @@ class FakeUserService implements UserService {
     if (fail) throw Exception('offline');
     profiles.putIfAbsent(user.uid, () => user);
   }
+
+  // Profile screens get a profile with only the name and e-mail
+  @override
+  Stream<UserProfile?> watchUser(String uid) async* {
+    yield await getUser(uid);
+  }
+
+  @override
+  Future<UserProfile?> getUser(String uid) async {
+    final user = profiles[uid];
+    if (user == null) return null;
+    return UserProfile(
+      uid: user.uid,
+      fullName: user.name,
+      email: user.email,
+      year: '',
+      majors: const [],
+      minors: const [],
+      skills: const [],
+    );
+  }
+
+  @override
+  Stream<List<GroupMembership>> watchGroupsOf(String uid) =>
+      Stream.value(const []);
+
+  @override
+  Future<void> updateProfile(UserProfile profile) async {}
 }
 
 // Starts the app with the fake services
@@ -88,14 +122,35 @@ Future<FakeAuthService> pumpApp(
   WidgetTester tester, {
   AppUser? signedInUser,
   FakeUserService? users,
+  FakePostService? posts,
+  FakeBoardFilterService? boardFilter,
   FakeGroupService? groups,
 }) async {
   final service = FakeAuthService(signedInUser: signedInUser);
+  final userService = users ?? FakeUserService();
+  if (signedInUser != null) {
+    userService.profiles.putIfAbsent(signedInUser.uid, () => signedInUser);
+  }
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => AuthProvider(service, users ?? FakeUserService()),
+          create: (_) => AuthProvider(service, userService),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
+          create: (_) => ProfileProvider(userService),
+          update: (_, auth, profiles) => profiles!..setUser(auth.user),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => SettingsProvider(SettingsService()),
+        ),
+        // Starts loading posts again when another user logs in
+        ChangeNotifierProxyProvider<AuthProvider, PostProvider>(
+          create: (_) => PostProvider(
+            posts ?? FakePostService(),
+            boardFilter ?? FakeBoardFilterService(),
+          ),
+          update: (_, auth, provider) => provider!..setUser(auth.user?.uid),
         ),
         // My Groups is built even when another tab is showing
         ChangeNotifierProxyProvider<AuthProvider, GroupProvider>(

@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:sunite/models/user_profile.dart';
+import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/utils/app_spacing.dart';
+import 'package:sunite/utils/snackbar_utils.dart';
 import 'package:sunite/widgets/user_avatar.dart';
 
-// 13. Edit Profile: edits year, majors, minors and skills.
+// 13. Edit Profile: edits the photo, year, majors, minors and
+// skills.
 //
 // Normal use: opened from My Profile; Save returns the updated profile
 // with Navigator.pop.
-// First-time setup (isFirstTimeSetup: true): opened after e-mail
-// verification; the title is "Set up your profile", there is no back
-// arrow, and Save goes to Home.
+// First-time setup (isFirstTimeSetup: true): opened from the "Complete
+// your profile" card on My Profile after sign up; the title is "Set up
+// your profile" and the dialog says "Profile set up".
 class EditProfileScreen extends StatefulWidget {
   final UserProfile profile;
   final bool isFirstTimeSetup;
@@ -32,9 +36,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late List<String> _majors;
   late List<String> _minors;
   late List<String> _skills;
+  String? _photoUrl;
 
   // Shown under Majors after the user taps Save with no major added
   bool _showMajorError = false;
+
+  // True while the profile is being saved to Firestore
+  bool _saving = false;
 
   @override
   void initState() {
@@ -45,6 +53,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _majors = List.of(widget.profile.majors);
     _minors = List.of(widget.profile.minors);
     _skills = List.of(widget.profile.skills);
+    _photoUrl = widget.profile.photoUrl;
   }
 
   @override
@@ -74,44 +83,83 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (value != null) _addTo(list, value);
   }
 
+  // Opens the gallery and shows the chosen photo; Save stores it
+  Future<void> _choosePhoto() async {
+    try {
+      final photo = await context.read<ProfileProvider>().pickPhoto();
+      if (!mounted || photo == null) return;
+      setState(() => _photoUrl = photo);
+    } on ProfileException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, '$error');
+    }
+  }
+
+  // The profile with the chosen photo, also used for the preview
+  UserProfile get _profileWithPhoto => widget.profile.copyWith(
+    photoUrl: _photoUrl,
+    removePhoto: _photoUrl == null,
+  );
+
   Future<void> _save() async {
+    if (_saving) return;
     final formValid = _formKey.currentState!.validate();
     setState(() {
       _showMajorError = _majors.isEmpty;
     });
     if (!formValid || _majors.isEmpty) return;
 
-    final updated = widget.profile.copyWith(
+    final updated = _profileWithPhoto.copyWith(
       year: _year,
       majors: _majors,
       minors: _minors,
       skills: _skills,
     );
 
+    // Edit Profile form -> ProfileProvider.save -> UserService -> users/{uid}.
+    // Sign up already created the document, so setup saves the same way.
+    setState(() => _saving = true);
+    try {
+      await context.read<ProfileProvider>().save(updated);
+    } on ProfileException catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showAppSnackBar(context, 'Couldn\'t save your profile. $error');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+
     // Confirm the valid submission before leaving the form
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => _ProfileSavedDialog(
-        isFirstTimeSetup: widget.isFirstTimeSetup,
-      ),
+      builder: (context) =>
+          _ProfileSavedDialog(isFirstTimeSetup: widget.isFirstTimeSetup),
     );
     if (!mounted) return;
 
-    if (widget.isFirstTimeSetup) {
-      // TODO: save the profile to the backend once it exists
-      Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
-    } else {
-      Navigator.pop(context, updated);
-    }
+    // My Profile is already up to date: it listens to users/{uid}
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context, updated);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isFirstTimeSetup ? 'Profile set up' : 'Profile saved',
+          ),
+        ),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final labelStyle =
-        textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600);
+    final labelStyle = textTheme.labelLarge?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -119,7 +167,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           widget.isFirstTimeSetup ? 'Set up your profile' : 'Edit Profile',
         ),
         // No back arrow during first-time setup
-        automaticallyImplyLeading: !widget.isFirstTimeSetup,
       ),
       body: Form(
         key: _formKey,
@@ -127,13 +174,31 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           padding: AppSpacing.screenPadding,
           children: [
             // Avatar with name and e-mail (these can't be edited)
-            Center(child: UserAvatar(user: widget.profile, radius: 36)),
-            const SizedBox(height: AppSpacing.sm),
+            Center(child: UserAvatar(user: _profileWithPhoto, radius: 36)),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: _saving ? null : _choosePhoto,
+                  child: Text(
+                    _photoUrl == null ? 'Add photo' : 'Change photo',
+                  ),
+                ),
+                if (_photoUrl != null)
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() => _photoUrl = null),
+                    child: const Text('Remove photo'),
+                  ),
+              ],
+            ),
             Text(
               '${widget.profile.fullName} · ${widget.profile.email}',
               textAlign: TextAlign.center,
-              style: textTheme.bodySmall
-                  ?.copyWith(color: colors.onSurfaceVariant),
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: AppSpacing.lg),
 
@@ -218,11 +283,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         child: Padding(
           padding: AppSpacing.screenPadding,
           child: FilledButton(
-            onPressed: _save,
+            onPressed: _saving ? null : _save,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
             ),
-            child: const Text('Save'),
+            child: _saving
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Save'),
           ),
         ),
       ),
@@ -231,8 +301,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 }
 
 // Shown after a valid Save, like the "Post published" dialog (O3).
-// Done closes it; then Edit Profile goes back to My Profile, or to Home
-// during first-time setup.
+// Done closes it; then Edit Profile goes back to My Profile.
 class _ProfileSavedDialog extends StatelessWidget {
   final bool isFirstTimeSetup;
 
@@ -252,9 +321,9 @@ class _ProfileSavedDialog extends StatelessWidget {
       content: Text(
         isFirstTimeSetup
             ? 'Your profile is ready. You can now browse the boards and '
-                'join groups.'
+                  'join groups.'
             : 'Your changes are saved. Other students will see your '
-                'updated profile.',
+                  'updated profile.',
         textAlign: TextAlign.center,
       ),
       actions: [
@@ -338,10 +407,7 @@ class _ChipList extends StatelessWidget {
       runSpacing: AppSpacing.sm,
       children: [
         for (final item in items)
-          InputChip(
-            label: Text(item),
-            onDeleted: () => onRemove(item),
-          ),
+          InputChip(label: Text(item), onDeleted: () => onRemove(item)),
         if (onAdd != null)
           ActionChip(
             avatar: const Icon(Icons.add, size: 18),
