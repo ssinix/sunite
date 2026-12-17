@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +14,7 @@ import 'package:sunite/screens/profile/profile_screen.dart';
 import 'package:sunite/services/photo_service.dart';
 import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/widgets/user_avatar.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'helpers/fake_profile_service.dart';
 
@@ -436,6 +438,63 @@ void main() {
     expect(find.text('Contact by e-mail'), findsOneWidget);
     expect(find.text('Log Out'), findsNothing);
     expect(find.text('My Posts'), findsNothing);
+  });
+
+  group('Contact by e-mail', () {
+    const elif = UserProfile(
+      uid: 'elif',
+      fullName: 'Elif Çamlıkaya',
+      email: 'elif.c@sabanciuniv.edu',
+      year: '3rd year',
+      majors: [],
+      minors: [],
+      skills: [],
+    );
+    final opened = <Uri>[];
+    var hasMailApp = true;
+
+    setUp(() {
+      opened.clear();
+      hasMailApp = true;
+      OtherProfileScreen.openUrl = (url) async {
+        opened.add(url);
+        return hasMailApp;
+      };
+    });
+    tearDown(() => OtherProfileScreen.openUrl = launchUrl);
+
+    Future<void> tapContact(WidgetTester tester) async {
+      await pumpWithProfiles(
+        tester,
+        const OtherProfileScreen(userId: 'elif'),
+        FakeProfileService(profiles: {'elif': elif}),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Contact by e-mail'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('opens the mail app with the address', (tester) async {
+      await tapContact(tester);
+
+      expect(opened.single.scheme, 'mailto');
+      expect(opened.single.path, 'elif.c@sabanciuniv.edu');
+      expect(find.textContaining('was copied'), findsNothing);
+    });
+
+    testWidgets('copies the address when there is no mail app', (
+      tester,
+    ) async {
+      hasMailApp = false;
+      // Accept the copy, since tests have no real clipboard
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => null,
+      );
+      await tapContact(tester);
+
+      expect(find.textContaining('was copied'), findsOneWidget);
+    });
   });
 
   testWidgets('Other User\'s Profile shows Profile not found', (tester) async {
