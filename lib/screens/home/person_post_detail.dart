@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sunite/models/group.dart';
 import 'package:sunite/models/post.dart';
+import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/providers/post_provider.dart';
+import 'package:sunite/screens/group_detail/group_detail_screen.dart';
 import 'package:sunite/screens/home/home_posts.dart';
+import 'package:sunite/screens/my_groups/manage_group_screen.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
+import 'package:sunite/utils/group_action.dart';
 import 'package:sunite/widgets/author_avatar.dart';
 
 // 7. Post Detail: loads the post, its author and (for a group post) the
-// current member count from Firestore through PostProvider.
+// current member count from Firestore through PostProvider. For a group
+// post, the bottom button comes from its groups/{postId} document and the
+// user's join requests in GroupProvider.
 class PostDetailScreen extends StatefulWidget {
   const PostDetailScreen({super.key, required this.postId});
 
@@ -21,9 +28,10 @@ class PostDetailScreen extends StatefulWidget {
 class _PostDetailScreenState extends State<PostDetailScreen> {
   late final Stream<Post?> _post;
   late final Stream<int?> _members;
+  // groups/{postId}: a group post's group has the same ID as the post
+  late final Stream<Group?> _group;
   Future<PostAuthor?>? _author;
   String? _authorId;
-  bool _requested = false;
 
   @override
   void initState() {
@@ -31,6 +39,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final posts = context.read<PostProvider>();
     _post = posts.watchPost(widget.postId);
     _members = posts.memberCount(widget.postId);
+    _group = context.read<GroupProvider>().watchGroup(widget.postId);
   }
 
   // Loads the author once, the first time the post arrives
@@ -78,10 +87,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     child: SizedBox(
                       width: double.infinity,
                       height: 48,
-                      child: StreamBuilder<int?>(
-                        stream: _members,
-                        builder: (context, members) =>
-                            _bottomButton(post, members.data),
+                      child: StreamBuilder<Group?>(
+                        stream: _group,
+                        builder: (context, group) =>
+                            _bottomButton(context, post, group.data),
                       ),
                     ),
                   ),
@@ -253,14 +262,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       );
 
-  // TODO(Azra): send a real join request through GroupProvider
-  void _confirmJoin(Post post) {
+  // O2: asks for confirmation, then sends the join request
+  void _confirmJoin(Group group) {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Request to join?'),
         content: Text(
-          'Send a join request to "${post.title}"? '
+          'Send a join request to "${group.title}"? '
           'The owner will see your profile and can accept or decline.',
         ),
         actions: [
@@ -271,11 +280,36 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           FilledButton(
             onPressed: () {
               Navigator.pop(dialogContext);
-              setState(() => _requested = true);
+              _sendRequest(group);
             },
             child: const Text('Send Request'),
           ),
         ],
+      ),
+    );
+  }
+
+  // Saves the request to joinRequests through GroupProvider. It then
+  // shows up under My Groups > My Requests, and on the owner's Manage
+  // Group.
+  Future<void> _sendRequest(Group group) {
+    final groups = context.read<GroupProvider>();
+    return runGroupAction(
+      context,
+      () => groups.sendJoinRequest(group),
+      done: 'Join request sent',
+    );
+  }
+
+  // The owner manages the group, and a member can see or leave it, on the
+  // same screens as in My Groups
+  void _openGroup(Group group, {required bool isOwner}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => isOwner
+            ? ManageGroupScreen(group: group)
+            : GroupDetailScreen(groupId: group.id),
       ),
     );
   }
@@ -291,7 +325,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  Widget _bottomButton(Post post, int? members) {
+  Widget _bottomButton(BuildContext context, Post post, Group? group) {
     if (!post.isGroup) {
       return ElevatedButton(
         style: _filledButton,
@@ -300,11 +334,32 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
     }
 
-    if (post.capacity > 0 && (members ?? 1) >= post.capacity) {
-      return const ElevatedButton(onPressed: null, child: Text('Group full'));
+    // Still loading, or the group was deleted
+    if (group == null) {
+      return const ElevatedButton(
+        onPressed: null,
+        child: Text('Request to Join'),
+      );
     }
 
-    if (_requested) {
+    // watch, so the button changes as soon as the request is saved
+    final groups = context.watch<GroupProvider>();
+    if (group.isOwnedBy(groups.userId)) {
+      return ElevatedButton(
+        style: _filledButton,
+        onPressed: () => _openGroup(group, isOwner: true),
+        child: const Text('Manage Group'),
+      );
+    }
+    if (group.hasMember(groups.userId)) {
+      return ElevatedButton(
+        style: _filledButton,
+        onPressed: () => _openGroup(group, isOwner: false),
+        child: const Text('View Group'),
+      );
+    }
+
+    if (groups.hasPendingRequest(group.id)) {
       return OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           foregroundColor: Theme.of(context).colorScheme.onSurface,
@@ -317,9 +372,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
     }
 
+    if (group.isFull) {
+      return const ElevatedButton(onPressed: null, child: Text('Group full'));
+    }
+
     return ElevatedButton(
       style: _filledButton,
-      onPressed: () => _confirmJoin(post),
+      onPressed: () => _confirmJoin(group),
       child: const Text('Request to Join'),
     );
   }
