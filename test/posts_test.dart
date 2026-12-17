@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/post.dart';
 import 'package:sunite/services/board_filter_service.dart';
 
@@ -252,6 +253,30 @@ void main() {
       expect(find.text('3rd year · Computer Science'), findsOneWidget);
       expect(find.text('TU Delft'), findsOneWidget);
       expect(find.text('View Profile'), findsOneWidget);
+    });
+    testWidgets('View Profile opens the author\'s profile', (tester) async {
+      useTallScreen(tester);
+      final users = FakeUserService();
+      users.profiles['uid-elif'] = const AppUser(
+        uid: 'uid-elif',
+        email: 'elif@sabanciuniv.edu',
+        name: 'Elif Çamlıkaya',
+      );
+      final posts = FakePostService(posts: [
+        testPost(
+          id: 'p',
+          type: PostType.person,
+          title: 'Going to TU Delft',
+          authorId: 'uid-elif',
+          authorName: 'Elif Çamlıkaya',
+        ),
+      ]);
+      await pumpApp(tester, signedInUser: testUser, users: users, posts: posts);
+
+      await tapText(tester, 'Going to TU Delft');
+      await tapText(tester, 'View Profile');
+      expect(find.text('Contact by e-mail'), findsOneWidget);
+      expect(find.text('elif@sabanciuniv.edu'), findsOneWidget);
     });
   });
 }

@@ -8,6 +8,7 @@ import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/screens/profile/widgets/photo_dialog.dart';
 import 'package:sunite/screens/profile/widgets/profile_view.dart';
 import 'package:sunite/widgets/empty_state.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 // 12. Other User's Profile: same layout as My Profile, without the
 // owner-only controls. The SU e-mail is how students contact each other.
@@ -22,6 +23,10 @@ import 'package:sunite/widgets/empty_state.dart';
 class OtherProfileScreen extends StatefulWidget {
   final String? userId;
   final UserProfile? profile;
+
+  // Opens mailto: links; tests replace it, since they have no mail app
+  @visibleForTesting
+  static Future<bool> Function(Uri url) openUrl = launchUrl;
 
   const OtherProfileScreen({super.key, this.userId, this.profile})
     : assert(userId != null || profile != null);
@@ -47,14 +52,32 @@ class _OtherProfileScreenState extends State<OtherProfileScreen> {
     _profileStream = context.read<ProfileProvider>().watchUser(_uid);
   }
 
-  // No in-app chat or mail package yet, so copy the address for the user
+  // Opens the phone's mail app with the address filled in. If there is no
+  // mail app, copies the address instead.
+  Future<void> _contactByEmail(UserProfile profile) async {
+    final mail = Uri(
+      scheme: 'mailto',
+      path: profile.email,
+      query: 'subject=${Uri.encodeComponent('SUnite')}',
+    );
+    var opened = false;
+    try {
+      opened = await OtherProfileScreen.openUrl(mail);
+    } catch (e) {
+      debugPrint('Could not open the mail app: $e');
+    }
+    if (!opened) await _copyEmail(profile);
+  }
+
   Future<void> _copyEmail(UserProfile profile) async {
     await Clipboard.setData(ClipboardData(text: profile.email));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('${profile.email} copied to clipboard')),
+        SnackBar(
+          content: Text('No mail app found, so ${profile.email} was copied'),
+        ),
       );
   }
 
@@ -102,7 +125,7 @@ class _OtherProfileScreenState extends State<OtherProfileScreen> {
     return ProfileView(
       profile: profile,
       belowEmail: OutlinedButton(
-        onPressed: () => _copyEmail(profile),
+        onPressed: () => _contactByEmail(profile),
         child: const Text('Contact by e-mail'),
       ),
       // Nothing to show bigger if this user has no photo
