@@ -64,17 +64,22 @@ class GroupService {
     return batch.commit();
   }
 
-  // Deletes the group and every join request to it in one batch, so no
-  // request is left pointing at a missing group. The ownerId filter
-  // matches the security rules: an owner may read the requests to their
-  // own groups.
+  // Deletes the group, its post on Home and the Boards (posts/{group.id})
+  // and every join request to it in one batch, so nothing is left pointing
+  // at a missing group. The ownerId filter matches the security rules: an
+  // owner may read the requests to their own groups.
   Future<void> deleteGroup(Group group) async {
     final requests = await _requests
         .where('groupId', isEqualTo: group.id)
         .where('ownerId', isEqualTo: group.ownerId)
         .get();
 
+    // Only delete the post if it exists: the security rules refuse to
+    // delete a missing one, and then the whole batch would fail
+    final post = await _db.collection('posts').doc(group.id).get();
+
     final batch = _db.batch();
+    if (post.exists) batch.delete(post.reference);
     for (final doc in requests.docs) {
       batch.delete(doc.reference);
     }
