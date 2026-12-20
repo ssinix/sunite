@@ -41,7 +41,7 @@ The app uses:
 
 - **Firebase Authentication** for sign up and log in with e-mail and password
 - **Cloud Firestore** for the data, in the collections `users`, `posts`, `groups` and `joinRequests`
-- **Shared Preferences** for the light/dark theme setting, saved on the device
+- **Shared Preferences** for the light/dark theme, the Board filter and the last e-mail used to log in, saved on the device
 
 To use your own Firebase project instead:
 

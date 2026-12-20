@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import 'package:sunite/models/group.dart';
 import 'package:sunite/models/join_request.dart';
 import 'package:sunite/providers/group_provider.dart';
+import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/screens/home/create_post.dart';
 import 'package:sunite/screens/my_groups/widgets/pending_request_card.dart';
 import 'package:sunite/screens/profile/other_profile_screen.dart';
 import 'package:sunite/utils/app_spacing.dart';
@@ -28,6 +30,9 @@ class ManageGroupScreen extends StatefulWidget {
 }
 
 class _ManageGroupScreenState extends State<ManageGroupScreen> {
+  // True while Edit Post loads, so a second tap doesn't open it twice
+  bool _isOpeningPost = false;
+
   // A user's real name for the SnackBars, from users/{uid}. The cards
   // on this screen have already loaded it, so this is usually instant.
   Future<String> _nameOf(String userId) async {
@@ -83,9 +88,36 @@ class _ManageGroupScreenState extends State<ManageGroupScreen> {
     );
   }
 
-  // TODO: open Edit Post (screen 8) once that screen exists
-  void _openEditPost() {
-    showAppSnackBar(context, 'Edit Post coming soon');
+  // Loads the group's post, which has the same ID as the group, and opens
+  // it in the Create Post form. Saving there updates the group too.
+  Future<void> _openEditPost() async {
+    if (_isOpeningPost) return;
+    _isOpeningPost = true;
+    final posts = context.read<PostProvider>();
+    try {
+      final post = await posts.watchPost(widget.group.id).first;
+      if (!mounted) return;
+      if (post == null) {
+        showAppSnackBar(context, 'This group\'s post no longer exists');
+        return;
+      }
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (context) => CreatePostScreen(post: post),
+        ),
+      );
+    } catch (error) {
+      debugPrint('Could not load the post to edit: $error');
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Could not load the post. Check your connection and try again.',
+      );
+    } finally {
+      _isOpeningPost = false;
+    }
   }
 
   // Asks for confirmation, then deletes the group and goes back to My Groups

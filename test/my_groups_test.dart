@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:sunite/providers/group_provider.dart';
 import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/providers/profile_provider.dart';
+import 'package:sunite/screens/home/create_post.dart';
 import 'package:sunite/screens/my_groups/my_groups_screen.dart';
 
 import 'helpers/fake_auth_service.dart';
@@ -24,6 +25,7 @@ Future<void> pumpMyGroups(
   WidgetTester tester, {
   VoidCallback? onBrowseBoards,
   FakeGroupService? service,
+  FakePostService? posts,
 }) async {
   useTallScreen(tester);
   final users = FakeUserService();
@@ -41,8 +43,10 @@ Future<void> pumpMyGroups(
         ChangeNotifierProvider(create: (_) => ProfileProvider(users)),
         // Profiles opened from a group show the person's post count
         ChangeNotifierProvider(
-          create: (_) =>
-              PostProvider(FakePostService(), FakeBoardFilterService()),
+          create: (_) => PostProvider(
+            posts ?? FakePostService(),
+            FakeBoardFilterService(),
+          ),
         ),
       ],
       child: MaterialApp(
@@ -196,6 +200,46 @@ void main() {
       expect(find.text('Manage Group'), findsNothing);
       expect(find.text('CS310 app team'), findsNothing);
       expect(find.text('"CS310 app team" was deleted'), findsOneWidget);
+    });
+
+    testWidgets('Edit Post opens the group\'s post in the form',
+        (tester) async {
+      // The post has the same ID as its group
+      final posts = FakePostService(
+        posts: [
+          testPost(id: 'another-post', title: 'Another post'),
+          testPost(id: 'cs310-team', title: 'CS310 app team'),
+        ],
+      );
+      await pumpMyGroups(tester, posts: posts);
+      await tapText(tester, 'CS310 app team');
+      await tapText(tester, 'Edit Post');
+
+      expect(find.byType(CreatePostScreen), findsOneWidget);
+      expect(
+        find.widgetWithText(TextFormField, 'CS310 app team'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Edit Post explains why the post can\'t be opened',
+        (tester) async {
+      final posts = FakePostService();
+      await pumpMyGroups(tester, posts: posts);
+      await tapText(tester, 'CS310 app team');
+
+      await tapText(tester, 'Edit Post');
+      expect(
+        find.text('This group\'s post no longer exists'),
+        findsOneWidget,
+      );
+      expect(find.byType(CreatePostScreen), findsNothing);
+
+      // A load error; tapping again also shows that it can be retried
+      posts.failLoading = true;
+      await tapText(tester, 'Edit Post');
+      expect(find.textContaining('Could not load the post'), findsOneWidget);
+      expect(find.text('Manage Group'), findsOneWidget);
     });
 
     testWidgets('requesters and members are shown with their real names',
