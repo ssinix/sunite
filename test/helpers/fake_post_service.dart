@@ -14,6 +14,7 @@ class FakePostService implements PostService {
   final Map<String, PostAuthor> authors = {};
   bool failLoading = false;
   bool failSaving = false;
+  int members = 1;
   int _nextId = 1;
 
   List<Post> get posts => List.unmodifiable(_posts);
@@ -56,19 +57,21 @@ class FakePostService implements PostService {
 
   @override
   Future<void> updatePost(Post post) async {
+    if (failSaving) throw Exception('offline');
     final index = _posts.indexWhere((p) => p.id == post.id);
     if (index >= 0) _posts[index] = post;
     _changes.add(null);
   }
 
   @override
-  Future<void> deletePost(String id) async {
-    _posts.removeWhere((p) => p.id == id);
+  Future<void> deletePost(Post post) async {
+    if (failSaving) throw Exception('offline');
+    _posts.removeWhere((p) => p.id == post.id);
     _changes.add(null);
   }
 
   @override
-  Stream<int?> memberCount(String postId) => _watch(() => 1);
+  Stream<int?> memberCount(String postId) => _watch(() => members);
 
   @override
   Future<PostAuthor?> getAuthor(String uid) async => authors[uid];
