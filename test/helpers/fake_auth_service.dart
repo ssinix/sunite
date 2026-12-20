@@ -61,6 +61,19 @@ class FakeAuthService implements AuthService {
   @override
   Future<void> signOut() async => _changes.add(null);
 
+  int linksSent = 0;
+  bool linkOpened = false;
+  bool failSending = false;
+
+  @override
+  Future<void> sendVerificationEmail() async {
+    if (failSending) throw _failure('too-many-requests');
+    linksSent++;
+  }
+
+  @override
+  Future<bool> isEmailVerified() async => linkOpened;
+
   AppUser _signedIn(AppUser user) {
     _changes.add(user);
     return user;

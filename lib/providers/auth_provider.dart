@@ -48,6 +48,30 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> signOut() => _service.signOut();
 
+  // Returns an error message, or null when the link was sent
+  Future<String?> sendVerificationEmail() async {
+    try {
+      await _service.sendVerificationEmail();
+      return null;
+    } on AuthFailure catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
+  // Returns null when the e-mail is verified, otherwise what to tell the user
+  Future<String?> checkEmailVerified() async {
+    try {
+      if (await _service.isEmailVerified()) return null;
+      return 'Not verified yet. Open the link in your inbox first.';
+    } on AuthFailure catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
   Future<bool> _run(Future<AppUser> Function() action) async {
     _isLoading = true;
     _error = null;

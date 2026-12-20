@@ -60,6 +60,33 @@ class AuthService {
 
   Future<void> signOut() => _firebase.signOut();
 
+  // Sends the verification link to the signed-in user
+  Future<void> sendVerificationEmail() async {
+    try {
+      await _currentUser.sendEmailVerification();
+    } on FirebaseAuthException catch (e) {
+      throw failureFor(e);
+    }
+  }
+
+  // The link is opened outside the app, so ask Firebase again
+  Future<bool> isEmailVerified() async {
+    try {
+      await _currentUser.reload();
+      return _currentUser.emailVerified;
+    } on FirebaseAuthException catch (e) {
+      throw failureFor(e);
+    }
+  }
+
+  User get _currentUser {
+    final user = _firebase.currentUser;
+    if (user == null) {
+      throw const AuthFailure('Log in again to verify your e-mail.');
+    }
+    return user;
+  }
+
   static AppUser? _toAppUser(User? user) {
     if (user == null) return null;
     return AppUser(

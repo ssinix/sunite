@@ -113,10 +113,57 @@ void main() {
       await pumpApp(tester);
 
       await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+      expect(find.text('Account created. Welcome, Mert Ali!'), findsOneWidget);
+      await tapText(tester, 'Do this later');
 
       expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.text('Account created. Welcome, Mert Ali!'), findsOneWidget);
       expect(find.byType(BackButton), findsNothing);
+    });
+
+    testWidgets('Verify Email sends the link, and Resend sends it again',
+        (tester) async {
+      final auth = await pumpApp(tester);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+      expect(find.text('We sent a link to'), findsOneWidget);
+      expect(find.text('new@sabanciuniv.edu'), findsOneWidget);
+      expect(auth.linksSent, 1);
+
+      await tapText(tester, "Didn't get it? Resend link");
+      expect(auth.linksSent, 2);
+      expect(find.text('Verification link sent'), findsOneWidget);
+    });
+
+    testWidgets('Verify Email only continues once the link was opened',
+        (tester) async {
+      final auth = await pumpApp(tester);
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      await tapText(tester, "I've verified");
+      expect(
+        find.text('Not verified yet. Open the link in your inbox first.'),
+        findsOneWidget,
+      );
+      expect(find.byType(NavigationBar), findsNothing);
+
+      auth.linkOpened = true;
+      await tapText(tester, "I've verified");
+      expect(find.text('E-mail verified'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('Verify Email says when the link could not be sent',
+        (tester) async {
+      final auth = await pumpApp(tester);
+      auth.failSending = true;
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      expect(find.text('We could not send a link to'), findsOneWidget);
+      expect(
+        find.text('Too many attempts. Wait a minute and try again.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a new account gets a users/{uid} profile', (tester) async {
@@ -136,6 +183,7 @@ void main() {
       await pumpApp(tester, users: users);
 
       await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+      await tapText(tester, 'Do this later');
 
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(users.profiles, isEmpty);
