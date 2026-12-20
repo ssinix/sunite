@@ -4,10 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:sunite/models/app_user.dart';
 import 'package:sunite/models/auth_failure.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/last_email_service.dart';
 import 'package:sunite/services/user_service.dart';
 
 class AuthProvider extends ChangeNotifier {
-  AuthProvider(this._service, this._users) {
+  AuthProvider(this._service, this._users, this._lastEmail) {
     _subscription = _service.authStateChanges().listen((user) {
       _user = user;
       _isReady = true;
@@ -17,6 +18,7 @@ class AuthProvider extends ChangeNotifier {
 
   final AuthService _service;
   final UserService _users;
+  final LastEmailService _lastEmail;
   late final StreamSubscription<AppUser?> _subscription;
 
   AppUser? _user;
@@ -48,6 +50,30 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> signOut() => _service.signOut();
 
+  // Returns an error message, or null when the link was sent
+  Future<String?> sendVerificationEmail() async {
+    try {
+      await _service.sendVerificationEmail();
+      return null;
+    } on AuthFailure catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
+  // Returns null when the e-mail is verified, otherwise what to tell the user
+  Future<String?> checkEmailVerified() async {
+    try {
+      if (await _service.isEmailVerified()) return null;
+      return 'Not verified yet. Open the link in your inbox first.';
+    } on AuthFailure catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
   Future<bool> _run(Future<AppUser> Function() action) async {
     _isLoading = true;
     _error = null;
@@ -57,6 +83,7 @@ class AuthProvider extends ChangeNotifier {
       final user = await action();
       _user = user;
       await _createProfile(user);
+      await _saveLastEmail(user.email);
       return true;
     } on AuthFailure catch (e) {
       _error = e;
@@ -76,6 +103,24 @@ class AuthProvider extends ChangeNotifier {
       await _users.createProfileIfMissing(user);
     } catch (e) {
       debugPrint('Could not create users/${user.uid}: $e');
+    }
+  }
+
+  // The last e-mail used on this device, or empty
+  Future<String> loadLastEmail() async {
+    try {
+      return await _lastEmail.load();
+    } catch (e) {
+      debugPrint('Could not load the last e-mail: $e');
+      return '';
+    }
+  }
+
+  Future<void> _saveLastEmail(String email) async {
+    try {
+      await _lastEmail.save(email);
+    } catch (e) {
+      debugPrint('Could not save the last e-mail: $e');
     }
   }
 

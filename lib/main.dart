@@ -11,6 +11,7 @@ import 'package:sunite/screens/auth_gate.dart';
 import 'package:sunite/services/auth_service.dart';
 import 'package:sunite/services/board_filter_service.dart';
 import 'package:sunite/services/group_service.dart';
+import 'package:sunite/services/last_email_service.dart';
 import 'package:sunite/services/post_service.dart';
 import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
@@ -39,7 +40,8 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => AuthProvider(AuthService(), UserService()),
+          create: (_) =>
+              AuthProvider(AuthService(), UserService(), LastEmailService()),
         ),
         // Follows the signed-in user from AuthProvider
         ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(

@@ -14,6 +14,7 @@ import 'package:sunite/providers/profile_provider.dart';
 import 'package:sunite/providers/settings_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/last_email_service.dart';
 import 'package:sunite/services/settings_service.dart';
 import 'package:sunite/services/user_service.dart';
 
@@ -60,6 +61,19 @@ class FakeAuthService implements AuthService {
 
   @override
   Future<void> signOut() async => _changes.add(null);
+
+  int linksSent = 0;
+  bool linkOpened = false;
+  bool failSending = false;
+
+  @override
+  Future<void> sendVerificationEmail() async {
+    if (failSending) throw _failure('too-many-requests');
+    linksSent++;
+  }
+
+  @override
+  Future<bool> isEmailVerified() async => linkOpened;
 
   AppUser _signedIn(AppUser user) {
     _changes.add(user);
@@ -117,11 +131,25 @@ class FakeUserService implements UserService {
   Future<void> updateProfile(UserProfile profile) async {}
 }
 
+// Last e-mail kept in memory instead of Shared Preferences
+class FakeLastEmailService implements LastEmailService {
+  FakeLastEmailService([this.saved = '']);
+
+  String saved;
+
+  @override
+  Future<String> load() async => saved;
+
+  @override
+  Future<void> save(String email) async => saved = email;
+}
+
 // Starts the app with the fake services
 Future<FakeAuthService> pumpApp(
   WidgetTester tester, {
   AppUser? signedInUser,
   FakeUserService? users,
+  FakeLastEmailService? lastEmail,
   FakePostService? posts,
   FakeBoardFilterService? boardFilter,
   FakeGroupService? groups,
@@ -135,7 +163,11 @@ Future<FakeAuthService> pumpApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => AuthProvider(service, userService),
+          create: (_) => AuthProvider(
+            service,
+            userService,
+            lastEmail ?? FakeLastEmailService(),
+          ),
         ),
         ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
           create: (_) => ProfileProvider(userService),

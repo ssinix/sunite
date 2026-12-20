@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sunite/models/post.dart';
@@ -6,12 +9,15 @@ import 'package:sunite/providers/post_provider.dart';
 import 'package:sunite/utils/app_spacing.dart';
 
 // 8. Create Post: one form for both post types, saved to Firestore through
-// PostProvider
+// PostProvider. My Posts opens it with a post to edit.
 class CreatePostScreen extends StatefulWidget {
-  const CreatePostScreen({super.key, this.initialCategory});
+  const CreatePostScreen({super.key, this.initialCategory, this.post});
 
   // Pre-set when opened from a Board
   final String? initialCategory;
+
+  // The post to edit, or null for a new one
+  final Post? post;
 
   @override
   State<CreatePostScreen> createState() => _CreatePostScreenState();
@@ -35,8 +41,45 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   int _capacity = 5;
   final List<String> _lookingFor = [];
 
+  // Members already in the group; the capacity can't go below this
+  int _members = 0;
+  StreamSubscription<int?>? _membersSubscription;
+
+  bool get _isEditing => widget.post != null;
+  int get _minCapacity => max(2, _members);
+
+  @override
+  void initState() {
+    super.initState();
+    final post = widget.post;
+    if (post != null) _fillFrom(post);
+  }
+
+  void _fillFrom(Post post) {
+    _titleController.text = post.title;
+    _descriptionController.text = post.description;
+    _fieldController.text = post.categoryField;
+    _kind = post.type;
+    if (_categories.contains(post.category)) _category = post.category;
+    if (post.category == 'Events') _dateController.text = post.categoryExtra;
+    if (post.category == 'Erasmus' && post.categoryExtra.isNotEmpty) {
+      _term = post.categoryExtra;
+    }
+    if (post.capacity > 0) _capacity = post.capacity;
+    _lookingFor.addAll(post.lookingFor);
+
+    if (post.isGroup) {
+      _membersSubscription =
+          context.read<PostProvider>().memberCount(post.id).listen(
+                (count) => setState(() => _members = count ?? 0),
+                onError: (Object e) => debugPrint('Could not count members: $e'),
+              );
+    }
+  }
+
   @override
   void dispose() {
+    _membersSubscription?.cancel();
     _titleController.dispose();
     _descriptionController.dispose();
     _fieldController.dispose();
@@ -106,7 +149,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     value: _term,
                     decoration: _input(''),
                     items: [
-                      for (final term in _terms)
+                      for (final term in {..._terms, _term})
                         DropdownMenuItem(value: term, child: Text(term)),
                     ],
                     onChanged: (value) =>
@@ -211,7 +254,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       return;
     }
 
+    final old = widget.post;
     final post = Post(
+      id: old?.id ?? '',
       type: _kind,
       category: _category,
       categoryField:
@@ -220,17 +265,25 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       title: _titleController.text.trim(),
       description: _descriptionController.text.trim(),
       capacity: _kind == PostType.group ? _capacity : 0,
+      tags: old?.tags ?? const [],
       lookingFor: List.of(_lookingFor),
-      authorId: user.uid,
-      authorName: user.name,
-      createdAt: DateTime.now(),
+      authorId: old?.authorId ?? user.uid,
+      authorName: old?.authorName ?? user.name,
+      createdAt: old?.createdAt ?? DateTime.now(),
     );
 
-    final error = await posts.addPost(post);
+    final error =
+        _isEditing ? await posts.updatePost(post) : await posts.addPost(post);
     if (!mounted) return;
 
     if (error != null) {
       messenger.showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+
+    if (_isEditing) {
+      messenger.showSnackBar(const SnackBar(content: Text('Post updated')));
+      Navigator.pop(context);
       return;
     }
 
@@ -268,7 +321,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('New Post'),
+        title: Text(_isEditing ? 'Edit Post' : 'New Post'),
         centerTitle: true,
       ),
       body: Form(
@@ -276,26 +329,29 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         child: ListView(
           padding: AppSpacing.screenPadding,
           children: [
-            _label('Post type'),
-            SegmentedButton<PostType>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: PostType.group,
-                  label: Text('Group seeking members',
-                      style: TextStyle(fontSize: 12)),
-                ),
-                ButtonSegment(
-                  value: PostType.person,
-                  label: Text('Person seeking group',
-                      style: TextStyle(fontSize: 12)),
-                ),
-              ],
-              selected: {_kind},
-              onSelectionChanged: (selection) =>
-                  setState(() => _kind = selection.first),
-            ),
-            const SizedBox(height: AppSpacing.md),
+            // The type is fixed once published: a group post has a group
+            if (!_isEditing) ...[
+              _label('Post type'),
+              SegmentedButton<PostType>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: PostType.group,
+                    label: Text('Group seeking members',
+                        style: TextStyle(fontSize: 12)),
+                  ),
+                  ButtonSegment(
+                    value: PostType.person,
+                    label: Text('Person seeking group',
+                        style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+                selected: {_kind},
+                onSelectionChanged: (selection) =>
+                    setState(() => _kind = selection.first),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
 
 
             _label('Category'),
@@ -357,7 +413,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ),
                   ),
                   IconButton.outlined(
-                    onPressed: _capacity > 2
+                    onPressed: _capacity > _minCapacity
                         ? () => setState(() => _capacity--)
                         : null,
                     icon: const Icon(Icons.remove),
@@ -430,7 +486,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         color: Theme.of(context).colorScheme.surface,
                       ),
                     )
-                  : const Text('Publish'),
+                  : Text(_isEditing ? 'Save changes' : 'Publish'),
             ),
           ),
         ),

@@ -5,7 +5,7 @@ import 'package:sunite/models/post.dart';
 import 'package:sunite/services/board_filter_service.dart';
 import 'package:sunite/services/post_service.dart';
 
-// Posts for Home and the four Boards, plus the saved Board filter.
+// Posts for Home, the four Boards and My Posts, plus the saved Board filter.
 // Lists listen to Firestore, so a new post shows up everywhere without a
 // refresh.
 class PostProvider extends ChangeNotifier {
@@ -19,6 +19,7 @@ class PostProvider extends ChangeNotifier {
 
   _PostList _latest = _PostList();
   final Map<String, _PostList> _boards = {};
+  _PostList? _mine;
   String? _uid;
 
   BoardFilter _boardFilter = BoardFilter.all;
@@ -34,19 +35,39 @@ class PostProvider extends ChangeNotifier {
   bool isLoadingBoard(String category) => _board(category).isLoading;
   String? boardError(String category) => _board(category).error;
 
+  // My Posts: starts listening the first time the screen asks
+  List<Post> get myPosts => _myList.posts;
+  bool get isLoadingMine => _myList.isLoading;
+  String? get myPostsError => _myList.error;
+
   BoardFilter get boardFilter => _boardFilter;
   bool get isSaving => _isSaving;
 
-  // Saves a new post; returns an error message, or null when it worked
-  Future<String?> addPost(Post post) async {
+  // These three return an error message, or null when it worked
+  Future<String?> addPost(Post post) => _save(
+        () => _service.addPost(post),
+        'Could not publish your post. Check your connection and try again.',
+      );
+
+  Future<String?> updatePost(Post post) => _save(
+        () => _service.updatePost(post),
+        'Could not save your changes. Check your connection and try again.',
+      );
+
+  Future<String?> deletePost(Post post) => _save(
+        () => _service.deletePost(post),
+        'Could not delete your post. Check your connection and try again.',
+      );
+
+  Future<String?> _save(Future<void> Function() action, String error) async {
     _isSaving = true;
     notifyListeners();
     try {
-      await _service.addPost(post);
+      await action();
       return null;
     } catch (e) {
       debugPrint('Could not save the post: $e');
-      return 'Could not publish your post. Check your connection and try again.';
+      return error;
     } finally {
       _isSaving = false;
       notifyListeners();
@@ -78,6 +99,8 @@ class PostProvider extends ChangeNotifier {
     }
     _boards.clear();
     _latest = _PostList();
+    _mine?.subscription?.cancel();
+    _mine = null;
   }
 
   // "Try again" after a load error: listen to Firestore again
@@ -92,6 +115,12 @@ class PostProvider extends ChangeNotifier {
 
   void retryBoard(String category) {
     _boards.remove(category)?.subscription?.cancel();
+    notifyListeners();
+  }
+
+  void retryMine() {
+    _mine?.subscription?.cancel();
+    _mine = null;
     notifyListeners();
   }
 
@@ -121,6 +150,18 @@ class PostProvider extends ChangeNotifier {
       _listen(list, _service.postsInCategory(category));
       return list;
     });
+  }
+
+  _PostList get _myList {
+    final uid = _uid;
+    if (uid == null) return _PostList();
+
+    var list = _mine;
+    if (list == null) {
+      list = _mine = _PostList();
+      _listen(list, _service.postsBy(uid));
+    }
+    return list;
   }
 
   void _listen(_PostList list, Stream<List<Post>> stream) {

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:sunite/models/auth_failure.dart';
 import 'package:sunite/providers/auth_provider.dart';
 import 'package:sunite/screens/login/login_screen.dart'; // for InputBox, AppLogo and AuthSubmitButton
+import 'package:sunite/screens/login/verify_email_screen.dart';
 import 'package:sunite/utils/snackbar_utils.dart';
 import 'package:sunite/utils/validators.dart';
 
@@ -62,8 +63,11 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     final success = await auth.signUp(name: name, email: email, password: password);
 
     if (success) {
-      // back to AuthGate, which now shows Home
+      // back to AuthGate, which now shows Home, with Verify Email on top
       navigator.popUntil((route) => route.isFirst);
+      navigator.push(
+        MaterialPageRoute(builder: (context) => VerifyEmailScreen(email: email)),
+      );
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text("Account created. Welcome, $name!")));

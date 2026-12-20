@@ -89,19 +89,49 @@ class PostService {
     return doc.id;
   }
 
-  // Edits a post (for My Posts); createdAt and the author stay as they are
-  Future<void> updatePost(Post post) {
+  // Edits a post (for My Posts); createdAt and the author stay as they are.
+  // A group post's groups document gets the same changes.
+  Future<void> updatePost(Post post) async {
     final fields = post.toMap()
       ..remove('authorId')
       ..remove('authorName');
-    return _posts.doc(post.id).update(fields);
+    final batch = _db.batch()..update(_posts.doc(post.id), fields);
+
+    if (post.isGroup) {
+      final group = await _db.collection('groups').doc(post.id).get();
+      if (group.exists) {
+        batch.update(group.reference, {
+          'title': post.title,
+          'category': post.category,
+          'categoryDetail': post.categoryField,
+          'description': post.description,
+          'lookingFor': post.lookingFor,
+          'capacity': post.capacity,
+        });
+      }
+    }
+
+    await batch.commit();
   }
 
-  // Deletes a post and, for a group post, its groups document
-  Future<void> deletePost(String id) async {
+  // Deletes a post and, for a group post, its groups document and the join
+  // requests to it
+  Future<void> deletePost(Post post) async {
     final batch = _db.batch()
-      ..delete(_posts.doc(id))
-      ..delete(_db.collection('groups').doc(id));
+      ..delete(_posts.doc(post.id))
+      ..delete(_db.collection('groups').doc(post.id));
+
+    if (post.isGroup) {
+      final requests = await _db
+          .collection('joinRequests')
+          .where('groupId', isEqualTo: post.id)
+          .where('ownerId', isEqualTo: post.authorId)
+          .get();
+      for (final doc in requests.docs) {
+        batch.delete(doc.reference);
+      }
+    }
+
     await batch.commit();
   }
 

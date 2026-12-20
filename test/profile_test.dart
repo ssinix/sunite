@@ -86,7 +86,7 @@ Future<void> pumpWithProfiles(
           create: (_) => PostProvider(
             posts ?? FakePostService(),
             FakeBoardFilterService(),
-          ),
+          )..setUser(user.uid),
         ),
         // Group Detail, opened from a group card
         ChangeNotifierProvider(

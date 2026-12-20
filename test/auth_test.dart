@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sunite/models/auth_failure.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/last_email_service.dart';
 import 'package:sunite/utils/validators.dart';
 
 import 'helpers/fake_auth_service.dart';
@@ -113,10 +115,57 @@ void main() {
       await pumpApp(tester);
 
       await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+      expect(find.text('Account created. Welcome, Mert Ali!'), findsOneWidget);
+      await tapText(tester, 'Do this later');
 
       expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.text('Account created. Welcome, Mert Ali!'), findsOneWidget);
       expect(find.byType(BackButton), findsNothing);
+    });
+
+    testWidgets('Verify Email sends the link, and Resend sends it again',
+        (tester) async {
+      final auth = await pumpApp(tester);
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+      expect(find.text('We sent a link to'), findsOneWidget);
+      expect(find.text('new@sabanciuniv.edu'), findsOneWidget);
+      expect(auth.linksSent, 1);
+
+      await tapText(tester, "Didn't get it? Resend link");
+      expect(auth.linksSent, 2);
+      expect(find.text('Verification link sent'), findsOneWidget);
+    });
+
+    testWidgets('Verify Email only continues once the link was opened',
+        (tester) async {
+      final auth = await pumpApp(tester);
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      await tapText(tester, "I've verified");
+      expect(
+        find.text('Not verified yet. Open the link in your inbox first.'),
+        findsOneWidget,
+      );
+      expect(find.byType(NavigationBar), findsNothing);
+
+      auth.linkOpened = true;
+      await tapText(tester, "I've verified");
+      expect(find.text('E-mail verified'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('Verify Email says when the link could not be sent',
+        (tester) async {
+      final auth = await pumpApp(tester);
+      auth.failSending = true;
+
+      await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+
+      expect(find.text('We could not send a link to'), findsOneWidget);
+      expect(
+        find.text('Too many attempts. Wait a minute and try again.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a new account gets a users/{uid} profile', (tester) async {
@@ -136,10 +185,41 @@ void main() {
       await pumpApp(tester, users: users);
 
       await fillSignUp(tester, email: 'new@sabanciuniv.edu', password: 'secret123');
+      await tapText(tester, 'Do this later');
 
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(users.profiles, isEmpty);
     });
+  });
+
+  testWidgets('log in saves the e-mail, a wrong password does not',
+      (tester) async {
+    final lastEmail = FakeLastEmailService();
+    final auth = await pumpApp(tester, lastEmail: lastEmail);
+    auth.passwords[testUser.email] = 'secret123';
+
+    await enterField(tester, 'SU e-mail', testUser.email);
+    await enterField(tester, 'Password', 'wrong-one');
+    await tapText(tester, 'Log In');
+    expect(lastEmail.saved, isEmpty);
+
+    await enterField(tester, 'Password', 'secret123');
+    await tapText(tester, 'Log In');
+    expect(lastEmail.saved, testUser.email);
+  });
+
+  testWidgets('Login starts with the last e-mail filled in', (tester) async {
+    await pumpApp(tester, lastEmail: FakeLastEmailService(testUser.email));
+
+    expect(find.text(testUser.email), findsOneWidget);
+  });
+
+  test('LastEmailService keeps the e-mail in Shared Preferences', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(await LastEmailService().load(), isEmpty);
+
+    await LastEmailService().save(testUser.email);
+    expect(await LastEmailService().load(), testUser.email);
   });
 
   testWidgets('log in creates the profile if it is missing', (tester) async {
