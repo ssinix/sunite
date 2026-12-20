@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sunite/models/auth_failure.dart';
 import 'package:sunite/screens/login/login_screen.dart';
 import 'package:sunite/services/auth_service.dart';
+import 'package:sunite/services/last_email_service.dart';
 import 'package:sunite/utils/validators.dart';
 
 import 'helpers/fake_auth_service.dart';
@@ -188,6 +190,36 @@ void main() {
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(users.profiles, isEmpty);
     });
+  });
+
+  testWidgets('log in saves the e-mail, a wrong password does not',
+      (tester) async {
+    final lastEmail = FakeLastEmailService();
+    final auth = await pumpApp(tester, lastEmail: lastEmail);
+    auth.passwords[testUser.email] = 'secret123';
+
+    await enterField(tester, 'SU e-mail', testUser.email);
+    await enterField(tester, 'Password', 'wrong-one');
+    await tapText(tester, 'Log In');
+    expect(lastEmail.saved, isEmpty);
+
+    await enterField(tester, 'Password', 'secret123');
+    await tapText(tester, 'Log In');
+    expect(lastEmail.saved, testUser.email);
+  });
+
+  testWidgets('Login starts with the last e-mail filled in', (tester) async {
+    await pumpApp(tester, lastEmail: FakeLastEmailService(testUser.email));
+
+    expect(find.text(testUser.email), findsOneWidget);
+  });
+
+  test('LastEmailService keeps the e-mail in Shared Preferences', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(await LastEmailService().load(), isEmpty);
+
+    await LastEmailService().save(testUser.email);
+    expect(await LastEmailService().load(), testUser.email);
   });
 
   testWidgets('log in creates the profile if it is missing', (tester) async {

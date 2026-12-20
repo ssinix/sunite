@@ -22,6 +22,19 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _passwordError;
 
   @override
+  void initState() {
+    super.initState();
+    _fillLastEmail();
+  }
+
+  Future<void> _fillLastEmail() async {
+    final email = await context.read<AuthProvider>().loadLastEmail();
+    if (mounted && _emailController.text.isEmpty) {
+      _emailController.text = email;
+    }
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
